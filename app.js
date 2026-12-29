@@ -636,7 +636,7 @@ function normalizeReport(r) {
     speed_smooth: Number(r.speed_smooth || 0),
     work_start: r.work_start || "",
     work_end: r.work_end || "",
-    hasil_per_jam: Number(r.hasil_per_jam || 0),
+    hasil_per_jam: Number(r.hasil_per_jam || 0), hasil_per_menit: (r.hasil_per_menit == null || r.hasil_per_menit === "") ? Number(r.hasil_per_jam || 0) : Number(r.hasil_per_menit || 0),
     incoming_qty: incoming,
     additional_qty: additional,
     good_qty: Number(r.good_qty || 0),
@@ -1123,7 +1123,7 @@ function reportCardHtml(r) {
       <div class="kvCat kvIncoming">Bahan datang<b>${fmtNum(r.incoming_qty)}</b></div>
       <div class="kvCat kvAdditional">Tambahan bahan datang<b>${fmtNum(r.additional_qty)}</b></div>
       <div class="kvCat kvGood">Hasil produksi<b>${fmtNum(r.good_qty)}</b></div>
-      ${r.hasil_per_jam ? `<div class="kvCat kvGood">Hasil per jam<b>${fmtNum(r.hasil_per_jam)} / jam</b></div>` : ""}
+      ${r.hasil_per_menit ? `<div class="kvCat kvGood">Hasil per menit<b>${fmtNum(r.hasil_per_menit)} / menit</b></div>` : ""}
       <div class="kvCat kvReject">Reject / waste<b>${fmtNum(r.reject_qty)}</b></div>
       <div class="kvCat kvReject">% Reject<b>${fmtPct(r.good_qty, r.reject_qty)}</b></div>
       <div class="kvCat kvRemaining">Bahan sisa<b>${fmtNum(r.remaining_qty)}</b></div>
@@ -1279,14 +1279,6 @@ function cleanRejectDetails() {
 function rejectDetailTotal() {
   return cleanRejectDetails().reduce((sum, d) => sum + d.qty, 0);
 }
-function hasilPerJamCalc(good) {
-  const a = $("fWorkStart")?.value, b = $("fWorkEnd")?.value;
-  if (!a || !b || !good) return 0;
-  const [ah, am] = a.split(":").map(Number), [bh, bm] = b.split(":").map(Number);
-  let mins = (bh * 60 + bm) - (ah * 60 + am);
-  if (mins <= 0) mins += 24 * 60;
-  return Math.round((good / (mins / 60)) * 100) / 100;
-}
 function updateFormCalc() {
   const n = formNumbers();
   const sisa = calcSisa(n.incoming, n.additional, n.good, n.reject);
@@ -1297,8 +1289,8 @@ function updateFormCalc() {
   $("sisaFormula").textContent =
     `Otomatis terisi: ${fmtNum(n.incoming)} + ${fmtNum(n.additional)} − ${fmtNum(n.good)} − ${fmtNum(n.reject)} = ${fmtNum(sisa)}`;
   $("sisaBox").classList.toggle("negative", sisa < 0);
-  const hpj = hasilPerJamCalc(n.good);
-  if ($("fHasilPerJam")) $("fHasilPerJam").value = hpj ? fmtNum(hpj) + " / jam" : "";
+  
+  
   $("fFoilRemaining").textContent = fmtNum(foilSisa);
   $("foilSisaFormula").textContent =
     `Otomatis terisi: ${fmtNum(n.foilIncoming)} − ${fmtNum(n.foilUsed)} = ${fmtNum(foilSisa)}`;
@@ -1584,7 +1576,7 @@ function resetForm() {
   setNumberField("fReject", 0);
   setNumberField("fFoilIncoming", 0);
   setNumberField("fFoilUsed", 0);
-  $("fNotes").value = "";
+  $("fNotes").value = ""; $("fHasilPerMenit").value = "";
   rejectDetails = [{ name: "", qty: 0 }];
   clearDraftPhotos();
   clientRequestId = newClientRequestId();
@@ -1617,7 +1609,7 @@ function resetAfterSave(saved, identity) {
   $("cancelEditBtn").classList.add("hidden");
   $("fDate").value = jakartaToday();
   $("fOperator").value = profile?.nama || ""; // nama terkunci sesuai akun
-  $("fNotes").value = "";
+  $("fNotes").value = ""; $("fHasilPerMenit").value = "";
   rejectDetails = [{ name: "", qty: 0 }];
   clearDraftPhotos();
   clientRequestId = newClientRequestId();
@@ -1683,7 +1675,7 @@ function startEdit(id) {
   setNumberField("fGood", r.good_qty);
   setNumberField("fReject", r.reject_qty);
   setNumberField("fFoilIncoming", r.foil_incoming_qty);
-  setNumberField("fFoilUsed", r.foil_used_qty);
+  setNumberField("fFoilUsed", r.foil_used_qty); $("fHasilPerMenit").value = r.hasil_per_menit ? fmtNum(r.hasil_per_menit) : "";
   $("fNotes").value = r.notes || "";
   rejectDetails = causesFor(r.id).length
     ? causesFor(r.id).map((c) => ({ name: c.cause, qty: c.qty }))
@@ -1794,7 +1786,7 @@ async function saveOperatorReport() {
     good_qty: n.good,
     work_start: $("fWorkStart").value || null,
     work_end: $("fWorkEnd").value || null,
-    hasil_per_jam: hasilPerJamCalc(n.good),
+    hasil_per_menit: parseNum($("fHasilPerMenit")?.value),
     reject_qty: n.reject,
     remaining_qty: n.sisa,
     has_next_additional: hasNextAdditional,
