@@ -52,7 +52,7 @@
             <input id="loginPassword" type="password" autocomplete="current-password" required>
           </label>
           <button class="btn btn-primary btn-big" type="submit">Masuk</button>
-        </form>
+        <datalist id="sugMaterialName"></datalist><datalist id="sugProduct"></datalist><datalist id="sugMoldName"></datalist><datalist id="sugMoldSize"></datalist><datalist id="sugMoldMaterial"></datalist><datalist id="sugFoilSize"></datalist><datalist id="sugFoilColor"></datalist><datalist id="sugFoilCode"></datalist></form>
         <p id="loginError" class="error" role="alert"></p>
         <p id="loginOk" class="ok" role="status"></p>
         <details>
@@ -141,7 +141,7 @@
           <h2 id="formTitle">Settingan Mesin</h2>
           <p class="muted">Diisi sebelum mesin dijalankan.</p>
           <label>Nama bahan
-            <input id="fMaterialName" type="text" autocomplete="off" placeholder="Masukkan nama bahan">
+            <input id="fMaterialName" type="text" autocomplete="off" list="sugMaterialName" placeholder="Masukkan nama bahan">
           </label>
           <div class="grid2">
             <label>Tebal bahan
@@ -157,6 +157,9 @@
               </span>
             </label>
           </div>
+          <label>SPD lancar di angka berapa
+            <input id="fSpeedSmooth" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0">
+          </label>
           <p id="settinganError" class="error" role="alert"></p>
           <p id="settinganOk" class="ok" role="status"></p>
           <div class="actions">
@@ -182,7 +185,7 @@
           </label>
 
           <label>Nama barang / order
-            <input id="fProduct" type="text" autocomplete="off" placeholder="Masukkan nama barang atau order">
+            <input id="fProduct" type="text" autocomplete="off" list="sugProduct" placeholder="Masukkan nama barang atau order">
           </label>
           <div id="rememberedGoodsWrap" class="hidden">
             <div class="hint"><strong>Barang yang sudah pernah tercatat di TJ-1060B:</strong></div>
@@ -260,17 +263,17 @@
           <h2>Data Cetakan</h2>
           <p class="muted">Data dan kondisi cetakan yang digunakan.</p>
           <label>Nama cetakan
-            <input id="fMoldName" type="text" autocomplete="off" placeholder="Masukkan nama cetakan">
+            <input id="fMoldName" type="text" autocomplete="off" list="sugMoldName" placeholder="Masukkan nama cetakan">
           </label>
           <label>Ukuran cetakan
-            <input id="fMoldSize" type="text" autocomplete="off" placeholder="Contoh: 500 × 350 mm">
+            <input id="fMoldSize" type="text" autocomplete="off" list="sugMoldSize" placeholder="Contoh: 500 × 350 mm">
           </label>
           <div class="grid2">
             <label>Jumlah cetakan
               <input id="fMoldQty" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
             </label>
             <label>Bahan cetakan
-              <input id="fMoldMaterial" type="text" autocomplete="off" placeholder="Masukkan bahan cetakan">
+              <input id="fMoldMaterial" type="text" autocomplete="off" list="sugMoldMaterial" placeholder="Masukkan bahan cetakan">
             </label>
           </div>
           <label>Kondisi cetakan
@@ -299,7 +302,7 @@
           <p class="muted">Data foil dan sisa foil setelah produksi.</p>
           <div class="grid2">
             <label>Ukuran foil
-              <input id="fFoilSize" type="text" autocomplete="off" placeholder="Contoh: 640 mm">
+              <input id="fFoilSize" type="text" autocomplete="off" list="sugFoilSize" placeholder="Contoh: 640 mm">
             </label>
             <label>Jumlah foil
               <input id="fFoilQty" type="text" autocomplete="off" placeholder="Contoh: 1 roll">
@@ -307,10 +310,10 @@
           </div>
           <div class="grid2">
             <label>Warna foil
-              <input id="fFoilColor" type="text" autocomplete="off" placeholder="Masukkan warna foil">
+              <input id="fFoilColor" type="text" autocomplete="off" list="sugFoilColor" placeholder="Masukkan warna foil">
             </label>
             <label>Kode foil
-              <input id="fFoilCode" type="text" autocomplete="off" placeholder="Masukkan kode foil">
+              <input id="fFoilCode" type="text" autocomplete="off" list="sugFoilCode" placeholder="Masukkan kode foil">
             </label>
           </div>
           <div class="grid2">

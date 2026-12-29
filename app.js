@@ -633,6 +633,7 @@ function normalizeReport(r) {
     material_name: r.material_name || "",
     material_gsm: Number(r.material_gsm || 0),
     heater_temperature: Number(r.heater_temperature || 0),
+    speed_smooth: Number(r.speed_smooth || 0),
     incoming_qty: incoming,
     additional_qty: additional,
     good_qty: Number(r.good_qty || 0),
@@ -734,6 +735,7 @@ function renderRememberedGoods() {
         if (!$("fMaterialName").value.trim()) $("fMaterialName").value = last.material_name || "";
         if (!Number($("fMaterialGsm").value)) $("fMaterialGsm").value = last.material_gsm || "";
         if (!Number($("fHeaterTemp").value)) $("fHeaterTemp").value = last.heater_temperature || "";
+        if (!Number($("fSpeedSmooth").value)) $("fSpeedSmooth").value = last.speed_smooth || "";
         if (!$("fMoldName").value.trim()) $("fMoldName").value = last.mold_name || "";
         if (!$("fMoldSize").value.trim()) $("fMoldSize").value = last.mold_size || "";
         if (!$("fFoilSize").value.trim()) $("fFoilSize").value = last.foil_size || "";
@@ -744,6 +746,18 @@ function renderRememberedGoods() {
       updateFormCalc();
     })
   );
+  const sug = (values) => [...new Set(values.map((v) => String(v || "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "id"))
+    .map((v) => `<option value="${escapeHtml(v)}">`).join("");
+  const menuData = menuRecords.map((r) => r.data || {});
+  $("sugMaterialName").innerHTML = sug([...reports.map((r) => r.material_name), ...menuData.map((d) => d.material_name)]);
+  $("sugProduct").innerHTML = sug(reports.map((r) => r.product));
+  $("sugMoldName").innerHTML = sug([...reports.map((r) => r.mold_name), ...menuData.map((d) => d.mold_name)]);
+  $("sugMoldSize").innerHTML = sug([...reports.map((r) => r.mold_size), ...menuData.map((d) => d.mold_size)]);
+  $("sugMoldMaterial").innerHTML = sug([...reports.map((r) => r.mold_material), ...menuData.map((d) => d.mold_material)]);
+  $("sugFoilSize").innerHTML = sug([...reports.map((r) => r.foil_size), ...menuData.map((d) => d.foil_size)]);
+  $("sugFoilColor").innerHTML = sug([...reports.map((r) => r.foil_color), ...menuData.map((d) => d.foil_color)]);
+  $("sugFoilCode").innerHTML = sug([...reports.map((r) => r.foil_code), ...menuData.map((d) => d.foil_code)]);
   const suggestions = [...new Set([...PRESET_CAUSES, ...causes.map((c) => c.cause)])].sort();
   $("causeSuggestions").innerHTML = suggestions
     .map((c) => `<option value="${escapeHtml(c)}">`).join("");
@@ -1140,6 +1154,7 @@ function menuRecordCardHtml(r) {
       <div>Nama bahan<b>${escapeHtml(d.material_name || "-")}</b></div>
       <div>Tebal bahan<b>${fmtNum(d.material_gsm)} gsm</b></div>
       <div>Suhu heater<b>${fmtNum(d.heater_temperature)} °C</b></div>
+      ${d.speed_smooth ? `<div>SPD lancar<b>${fmtNum(d.speed_smooth)}</b></div>` : ""}
     </div>`;
   } else if (r.record_type === "cetakan") {
     body = `<div class="kv">
@@ -1484,6 +1499,7 @@ function identityFields() {
     materialName: $("fMaterialName").value,
     materialGsm: $("fMaterialGsm").value,
     heaterTemp: $("fHeaterTemp").value,
+    speedSmooth: $("fSpeedSmooth").value,
     product: $("fProduct").value,
     moldName: $("fMoldName").value,
     moldSize: $("fMoldSize").value,
@@ -1502,6 +1518,7 @@ function applyIdentityFields(v) {
   $("fMaterialName").value = v.materialName || "";
   $("fMaterialGsm").value = v.materialGsm || "";
   $("fHeaterTemp").value = v.heaterTemp || "";
+  $("fSpeedSmooth").value = v.speedSmooth || "";
   $("fProduct").value = v.product || "";
   $("fMoldName").value = v.moldName || "";
   $("fMoldSize").value = v.moldSize || "";
@@ -1592,7 +1609,7 @@ function resetAfterSave(saved, identity) {
   if (saved.status === "selesai") {
     applyIdentityFields({});
   } else {
-    applyIdentityFields({ ...identity, materialGsm: "", heaterTemp: "", moldQty: "0", foilQty: "" });
+    applyIdentityFields({ ...identity, materialGsm: "", heaterTemp: "", speedSmooth: "", moldQty: "0", foilQty: "" });
   }
   setNumberField("fIncoming", saved.status === "selesai" ? 0 : (saved.remaining_qty || 0));
   setNumberField("fFoilIncoming", 0);
@@ -1627,6 +1644,7 @@ function startEdit(id) {
     materialName: r.material_name,
     materialGsm: r.material_gsm || "",
     heaterTemp: r.heater_temperature || "",
+    speedSmooth: r.speed_smooth || "",
     product: r.product,
     moldName: r.mold_name,
     moldSize: r.mold_size,
@@ -1750,6 +1768,7 @@ async function saveOperatorReport() {
     material_name: $("fMaterialName").value.trim(),
     material_gsm: materialGsm,
     heater_temperature: heaterTemp,
+    speed_smooth: Number($("fSpeedSmooth").value || 0),
     incoming_qty: n.incoming,
     additional_qty: n.additional,
     good_qty: n.good,
@@ -1893,6 +1912,7 @@ function collectMenuData(type) {
       material_name: $("fMaterialName").value.trim(),
       material_gsm: materialGsm,
       heater_temperature: heaterTemp,
+      speed_smooth: Number($("fSpeedSmooth").value || 0),
     } };
   }
   if (type === "cetakan") {
@@ -2001,6 +2021,7 @@ function startEditMenuRecord(id) {
     $("fMaterialName").value = d.material_name || "";
     $("fMaterialGsm").value = d.material_gsm || "";
     $("fHeaterTemp").value = d.heater_temperature || "";
+    $("fSpeedSmooth").value = d.speed_smooth || "";
   } else if (r.record_type === "cetakan") {
     $("fMoldName").value = d.mold_name || "";
     $("fMoldSize").value = d.mold_size || "";
