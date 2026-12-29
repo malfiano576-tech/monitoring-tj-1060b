@@ -634,8 +634,6 @@ function normalizeReport(r) {
     material_gsm: Number(r.material_gsm || 0),
     heater_temperature: Number(r.heater_temperature || 0),
     speed_smooth: Number(r.speed_smooth || 0),
-    work_start: r.work_start || "",
-    work_end: r.work_end || "",
     hasil_per_jam: Number(r.hasil_per_jam || 0), hasil_per_menit: (r.hasil_per_menit == null || r.hasil_per_menit === "") ? Number(r.hasil_per_jam || 0) : Number(r.hasil_per_menit || 0),
     incoming_qty: incoming,
     additional_qty: additional,
@@ -1506,8 +1504,6 @@ function identityFields() {
     materialGsm: $("fMaterialGsm").value,
     heaterTemp: $("fHeaterTemp").value,
     speedSmooth: $("fSpeedSmooth").value,
-    workStart: $("fWorkStart").value,
-    workEnd: $("fWorkEnd").value,
     product: $("fProduct").value,
     moldName: $("fMoldName").value,
     moldSize: $("fMoldSize").value,
@@ -1527,8 +1523,6 @@ function applyIdentityFields(v) {
   $("fMaterialGsm").value = v.materialGsm || "";
   $("fHeaterTemp").value = v.heaterTemp || "";
   $("fSpeedSmooth").value = v.speedSmooth || "";
-  $("fWorkStart").value = v.workStart || "";
-  $("fWorkEnd").value = v.workEnd || "";
   $("fProduct").value = v.product || "";
   $("fMoldName").value = v.moldName || "";
   $("fMoldSize").value = v.moldSize || "";
@@ -1655,8 +1649,6 @@ function startEdit(id) {
     materialGsm: r.material_gsm || "",
     heaterTemp: r.heater_temperature || "",
     speedSmooth: r.speed_smooth || "",
-    workStart: (r.work_start || "").slice(0,5),
-    workEnd: (r.work_end || "").slice(0,5),
     product: r.product,
     moldName: r.mold_name,
     moldSize: r.mold_size,
@@ -1784,8 +1776,6 @@ async function saveOperatorReport() {
     incoming_qty: n.incoming,
     additional_qty: n.additional,
     good_qty: n.good,
-    work_start: $("fWorkStart").value || null,
-    work_end: $("fWorkEnd").value || null,
     hasil_per_menit: parseNum($("fHasilPerMenit")?.value),
     reject_qty: n.reject,
     remaining_qty: n.sisa,
