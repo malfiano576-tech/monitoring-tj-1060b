@@ -331,12 +331,27 @@ function clearCache(userId) {
       .forEach((k) => localStorage.removeItem(k));
   } catch (_) {}
 }
+function lockOperatorName() {
+  const el = $("fOperator");
+  if (!el || !profile) return;
+  const admin = profile.role === "admin";
+  el.readOnly = !admin;
+  if (!$("editingId")?.value) el.value = profile.nama || "";
+  const hint = $("operatorNameHint");
+  if (hint) {
+    hint.textContent = admin
+      ? "Admin boleh mengganti nama operator di laporan ini. Operator biasa terkunci nama panggilannya sendiri."
+      : "Nama panggilan terkunci sesuai akunmu, tidak bisa diganti nama orang lain.";
+  }
+}
 function applyProfileUi() {
   showOnly("appBox");
   $("userName").textContent = profile.nama;
   $("userRole").textContent = profile.role === "admin" ? "Admin" : "Operator";
   $("userEmail").textContent = profile.email || currentUser.email || "";
   $("adminPanel").classList.toggle("hidden", profile.role !== "admin");
+  lockOperatorName();
+  if (profile.role === "admin") refreshPushButton();
 }
 function showPending(title, text, userLine) {
   clearReportData();
@@ -465,7 +480,7 @@ $("registerForm").addEventListener("submit", async (event) => {
   const shift = $("registerShift").value;
   const password = $("registerPassword").value;
   if (!nama) {
-    $("registerError").textContent = "Isi nama lengkap dulu.";
+    $("registerError").textContent = "Isi nama panggilan dulu.";
     $("registerName").focus();
     return;
   }
@@ -742,6 +757,114 @@ function isAdmin() {
   return profile?.role === "admin" && profile?.status === "approved";
 }
 
+// ---------- Notifikasi push langsung ke HP admin ----------
+// Tambahan khusus admin: tombolnya hanya ada di Panel admin. Operator
+// tidak melihatnya. Setelah laporan tersimpan, aplikasi meminta server
+// mengirim notifikasi ke HP admin; kegagalan notifikasi tidak pernah
+// menggagalkan penyimpanan laporan.
+const PUSH_APP_SOURCE = "tj_1060b";
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+async function refreshPushButton() {
+  const btn = $("enablePushBtn");
+  const msg = $("pushMsg");
+  if (!btn || !isAdmin()) return;
+  if (!pushSupported()) {
+    btn.disabled = true;
+    btn.textContent = "Notifikasi tidak didukung di browser ini";
+    if (msg) msg.textContent = "Buka aplikasi dari Chrome Android, atau instal dulu ke layar utama lalu buka dari ikon aplikasi.";
+    return;
+  }
+  btn.disabled = false;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub && Notification.permission === "granted") {
+      btn.textContent = "Notifikasi aktif di HP ini — kirim tes lagi";
+      if (msg && !msg.textContent) msg.textContent = "HP ini sudah terdaftar menerima notifikasi update laporan.";
+    } else if (Notification.permission === "denied") {
+      btn.textContent = "Notifikasi diblokir browser";
+      if (msg) msg.textContent = "Izinkan notifikasi untuk aplikasi ini di pengaturan browser/HP, lalu ketuk tombol ini lagi.";
+    } else {
+      btn.textContent = "Aktifkan notifikasi di HP ini";
+    }
+  } catch (_) {}
+}
+async function enablePushNotifications() {
+  const btn = $("enablePushBtn");
+  const msg = $("pushMsg");
+  if (!isAdmin() || !pushSupported()) return;
+  btn.disabled = true;
+  const oldLabel = btn.textContent;
+  btn.textContent = "Mengaktifkan…";
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      throw new Error("Izin notifikasi belum diberikan. Izinkan notifikasi untuk aplikasi ini, lalu coba lagi.");
+    }
+    const { data, error } = await supabaseClient.functions.invoke("notify-admin-update", {
+      body: { action: "public_key" },
+    });
+    if (error || !data?.publicKey) throw new Error(error?.message || "Kunci notifikasi belum siap di server.");
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(data.publicKey),
+      });
+    }
+    const json = sub.toJSON();
+    const { error: saveError } = await supabaseClient
+      .from("admin_push_subscriptions")
+      .upsert({
+        user_id: currentUser.id,
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+        app_source: PUSH_APP_SOURCE,
+        user_agent: navigator.userAgent || "",
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "endpoint" });
+    if (saveError) throw saveError;
+    const { data: test, error: testError } = await supabaseClient.functions.invoke("notify-admin-update", {
+      body: { action: "test" },
+    });
+    if (testError) throw testError;
+    if (msg) msg.textContent = test?.sent
+      ? "Notifikasi aktif. Tes notifikasi sudah dikirim ke HP ini."
+      : "Langganan tersimpan, tetapi tes notifikasi belum terkirim. Coba ketuk tombol ini sekali lagi.";
+  } catch (err) {
+    if (msg) msg.textContent = "Gagal mengaktifkan notifikasi: " + err.message;
+    btn.textContent = oldLabel;
+  } finally {
+    btn.disabled = false;
+    refreshPushButton();
+  }
+}
+async function notifyAdminUpdate(source, recordId, event) {
+  if (!recordId || !supabaseClient) return;
+  try {
+    await Promise.race([
+      supabaseClient.functions.invoke("notify-admin-update", {
+        body: { action: "notify", source, record_id: recordId, event },
+      }),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]);
+  } catch (_) {
+    // Laporan sudah tersimpan; notifikasi gagal tidak mengubah apa pun.
+  }
+}
+$("enablePushBtn")?.addEventListener("click", enablePushNotifications);
+
+
 // ---------- Panel admin: persetujuan operator ----------
 function fmtDateTime(iso) {
   if (!iso) return "-";
@@ -785,7 +908,7 @@ function adminUserHtml(p) {
   let buttons = "";
   if (!isSelf && p.status === "pending") {
     buttons = `
-      <button type="button" class="btn btn-primary" data-approve="${p.id}">Setujui</button>
+      <button type="button" class="btn btn-primary" data-approve="${p.id}">✓ Setujui</button>
       <button type="button" class="btn btn-danger" data-reject="${p.id}">Tolak</button>`;
   } else if (!isSelf && p.status === "approved") {
     buttons = `<button type="button" class="btn btn-danger" data-reject="${p.id}">Nonaktifkan</button>`;
@@ -816,7 +939,7 @@ function renderAdminPanel() {
     ? others.map(adminUserHtml).join("")
     : '<p class="muted">Belum ada pengguna lain.</p>';
   document.querySelectorAll("[data-approve]").forEach((btn) =>
-    btn.addEventListener("click", () => updateProfile(btn.dataset.approve, { status: "approved" }))
+    btn.addEventListener("click", () => approveProfileAccount(btn.dataset.approve))
   );
   document.querySelectorAll("[data-reject]").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -843,6 +966,20 @@ function renderAdminPanel() {
       updateProfile(select.dataset.profileRole, { role: select.value });
     })
   );
+}
+function approveProfileAccount(id) {
+  const p = allProfiles.find((x) => x.id === id);
+  const nama = String(p?.nama || "").trim();
+  const duplicate = allProfiles.some((x) =>
+    x.id !== id && x.status === "approved" &&
+    String(x.nama || "").trim().toLowerCase() === nama.toLowerCase());
+  if (duplicate) {
+    const msg = $("adminMsg");
+    msg.className = "error";
+    msg.textContent = `Nama panggilan "${nama}" sudah dipakai akun lain yang disetujui, jadi akun ini tidak bisa disetujui dengan nama panggilan yang sama.`;
+    return;
+  }
+  updateProfile(id, { status: "approved" });
 }
 async function updateProfile(id, patch) {
   if (!isAdmin() || id === currentUser.id) return;
@@ -1419,7 +1556,7 @@ function resetAfterSave(saved, identity) {
   $("cancelOperatorEditBtn").classList.add("hidden");
   $("cancelEditBtn").classList.add("hidden");
   $("fDate").value = jakartaToday();
-  $("fOperator").value = ""; // operator berikutnya isi manual
+  $("fOperator").value = profile?.nama || ""; // nama terkunci sesuai akun
   $("fNotes").value = "";
   rejectDetails = [{ name: "", qty: 0 }];
   clearDraftPhotos();
@@ -1666,6 +1803,7 @@ async function saveOperatorReport() {
     }
 
     const saved = normalizeReport({ ...payload, id: reportId });
+    await notifyAdminUpdate("tj_report", reportId, editingId ? "update" : "insert");
     await loadData();
     resetAfterSave(saved, identity);
     $("operatorOk").textContent = editingId
@@ -1778,17 +1916,26 @@ async function saveMenuRecord(type) {
   btn.disabled = true;
   btn.textContent = "Menyimpan…";
   try {
+    let menuRecordId = editing ? editing.id : null;
     if (editing) {
       const { error } = await supabaseClient
         .from("tj_menu_records").update(payload).eq("id", editing.id);
       if (error) throw error;
     } else {
-      const { error } = await supabaseClient.from("tj_menu_records").insert(payload);
+      const { data, error } = await supabaseClient
+        .from("tj_menu_records").insert(payload).select("id").single();
       if (error) {
         const duplicate = error.code === "23505" || /duplicate|unique/i.test(error.message || "");
         if (!duplicate) throw error;
+        const { data: found } = await supabaseClient
+          .from("tj_menu_records").select("id")
+          .eq("client_request_id", payload.client_request_id).single();
+        menuRecordId = found?.id || null;
+      } else {
+        menuRecordId = data.id;
       }
     }
+    await notifyAdminUpdate("tj_menu", menuRecordId, editing ? "update" : "insert");
     // Isian semua menu tetap utuh; hanya mode edit menu ini yang selesai.
     clearMenuEdit(type);
     historyFilter = type;

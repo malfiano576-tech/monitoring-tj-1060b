@@ -69,10 +69,11 @@
 
       <div id="registerPane" class="hidden">
         <h2>Daftar akun operator</h2>
-        <p class="muted">Daftar memakai email Anda sendiri. Setelah mendaftar, periksa email untuk konfirmasi, lalu tunggu persetujuan admin sebelum bisa mengakses data laporan.</p>
+        <p class="muted">Daftar memakai email Anda sendiri. Setelah mendaftar, periksa email untuk konfirmasi, lalu tunggu persetujuan akun oleh admin sebelum bisa mengakses data laporan. Nama panggilanmu akan terkunci sebagai nama operator di semua laporanmu.</p>
         <form id="registerForm">
-          <label>Nama lengkap
-            <input id="registerName" type="text" autocomplete="name" required placeholder="Nama operator">
+          <label>Nama panggilan
+            <input id="registerName" type="text" autocomplete="nickname" required placeholder="Contoh: Ibnu, Aldi, atau Irfan">
+            <span class="hint">Satu orang hanya satu nama panggilan, dan nama ini terkunci di semua laporanmu.</span>
           </label>
           <label>Email sendiri
             <input id="registerEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="nama@email.com">
@@ -176,7 +177,8 @@
           </div>
 
           <label>Nama operator
-            <input id="fOperator" type="text" autocomplete="off" placeholder="Isi manual nama operator shift ini">
+            <input id="fOperator" type="text" autocomplete="off" readonly placeholder="Otomatis dari akun yang masuk">
+            <span class="hint" id="operatorNameHint">Nama panggilan terkunci sesuai akunmu, tidak bisa diganti nama orang lain.</span>
           </label>
 
           <label>Nama barang / order
@@ -357,6 +359,12 @@
       <section id="adminPanel" class="card hidden">
         <h2>Panel admin — persetujuan operator</h2>
         <p class="muted">Operator yang baru mendaftar belum bisa mengakses data apa pun sebelum Anda menyetujuinya di sini. Akun yang sama juga dipakai di aplikasi Folder Glue.</p>
+        <h3>Notifikasi update ke HP admin</h3>
+        <p class="muted">Aktifkan sekali di HP admin. Setiap operator menyimpan laporan atau barang datang, notifikasi hasil dan reject langsung masuk ke HP ini.</p>
+        <div class="actions">
+          <button id="enablePushBtn" class="btn" type="button">Aktifkan notifikasi di HP ini</button>
+        </div>
+        <p id="pushMsg" role="status"></p>
         <h3>Menunggu persetujuan</h3>
         <div id="pendingList"></div>
         <h3>Pengguna terdaftar</h3>

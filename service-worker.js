@@ -1,7 +1,7 @@
 // Service worker hanya menyimpan "app shell" (tampilan aplikasi).
 // Data laporan, foto, token login, dan semua permintaan ke Supabase
 // TIDAK PERNAH disimpan di cache.
-const CACHE_NAME = "monitoring-tj-1060b-shell-v3";
+const CACHE_NAME = "monitoring-tj-1060b-shell-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -120,6 +120,37 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(() => cached);
       return cached || network;
+    })
+  );
+});
+
+// Notifikasi push update laporan untuk admin. Isi notifikasi dibuat
+// server; service worker hanya menampilkannya dan membuka aplikasi
+// yang sesuai saat notifikasi diketuk.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_) {}
+  const title = data.title || "Update laporan mesin";
+  const options = {
+    body: data.body || "Ada update laporan baru.",
+    icon: "./icon-192.png",
+    badge: "./icon-192.png",
+    tag: data.tag || "update-laporan",
+    renotify: true,
+    data: { url: data.url || "./index.html" },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "./index.html";
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if (client.url === target && "focus" in client) return client.focus();
+      }
+      return clients.openWindow(target);
     })
   );
 });
