@@ -40,6 +40,8 @@ let hasNextAdditional = false;
 let rejectDetails = [{ name: "", qty: 0 }];
 let saving = false;
 let clientRequestId = newClientRequestId();
+let savedLock = false; // anti-spam: tombol simpan dikunci setelah tersimpan
+const menuSavedLocks = new Set();
 let loadInFlight = null;
 let sessionHandling = null;
 
@@ -1514,7 +1516,23 @@ function applyIdentityFields(v) {
   $("fFoilSizeNotes").value = v.foilSizeNotes || "";
 }
 
+
+function setSavedLock(lock) {
+  savedLock = lock;
+  const btn = $("saveOperatorBtn");
+  if (!btn) return;
+  btn.disabled = lock;
+  btn.textContent = lock ? "Sudah tersimpan" : "Simpan Operator";
+}
+$("reportForm").addEventListener("input", () => {
+  if (savedLock) setSavedLock(false);
+});
+$("reportForm").addEventListener("change", () => {
+  if (savedLock) setSavedLock(false);
+});
+
 function resetForm() {
+  savedLock = false;
   $("reportForm").reset();
   $("editingId").value = "";
   $("formTitle").textContent = "Settingan Mesin";
@@ -1590,9 +1608,11 @@ function resetAfterSave(saved, identity) {
   $("causeError").textContent = "";
   showTab(saved.status === "selesai" ? "settingan" : "operator");
   updateFormCalc();
+  setSavedLock(true);
 }
 
 function startEdit(id) {
+  savedLock = false;
   const r = reports.find((x) => x.id === id);
   if (!r || !canEdit(r)) return;
   $("editingId").value = r.id;
@@ -1645,6 +1665,7 @@ function startEdit(id) {
 }
 
 async function saveOperatorReport() {
+  if (saving || savedLock) return; // anti-spam
   if (saving) return; // simpan cukup sekali
   $("operatorError").textContent = "";
   $("causeError").textContent = "";
@@ -1836,6 +1857,13 @@ async function saveOperatorReport() {
 function menuButton(type) {
   return { settingan: $("saveSettinganBtn"), cetakan: $("saveCetakanBtn"), foil: $("saveBtn") }[type];
 }
+function setMenuSavedLock(type, lock) {
+  if (lock) menuSavedLocks.add(type); else menuSavedLocks.delete(type);
+  const btn = menuButton(type);
+  if (!btn) return;
+  btn.disabled = lock;
+  btn.textContent = lock ? "Sudah tersimpan" : `Simpan ${HISTORY_LABELS[type]}`;
+}
 function menuCancelButton(type) {
   return {
     settingan: $("cancelSettinganEditBtn"),
@@ -1897,7 +1925,7 @@ function collectMenuData(type) {
 }
 
 async function saveMenuRecord(type) {
-  if (menuSaving || saving) return;
+  if (menuSaving || saving || menuSavedLocks.has(type)) return; // anti-spam
   setMenuMessage(type, "", "");
   const collected = collectMenuData(type);
   if (collected.error) {
@@ -1948,6 +1976,7 @@ async function saveMenuRecord(type) {
       ? `Perubahan riwayat ${HISTORY_LABELS[type]} tersimpan, tidak dobel.`
       : `Riwayat ${HISTORY_LABELS[type]} tersimpan. Isian menu lain tidak berubah.`);
     showTab(type);
+    setMenuSavedLock(type, true);
   } catch (err) {
     const hint = /tj_menu_records|schema cache|does not exist/i.test(err.message || "")
       ? " Database mungkin belum menjalankan migration-tj-menu-history.sql."
@@ -1956,8 +1985,10 @@ async function saveMenuRecord(type) {
     btn.textContent = label;
   } finally {
     menuSaving = false;
-    btn.disabled = false;
-    if (btn.textContent === "Menyimpan…") btn.textContent = `Simpan ${HISTORY_LABELS[type]}`;
+    if (!menuSavedLocks.has(type)) {
+      btn.disabled = false;
+      if (btn.textContent === "Menyimpan…") btn.textContent = `Simpan ${HISTORY_LABELS[type]}`;
+    }
   }
 }
 
@@ -1986,6 +2017,7 @@ function startEditMenuRecord(id) {
     setNumberField("fFoilUsed", d.foil_used_qty || 0);
     $("fFoilSizeNotes").value = d.foil_size_notes || "";
   } else return;
+  setMenuSavedLock(r.record_type, false);
   editingMenuRecord = {
     id: r.id,
     record_type: r.record_type,
@@ -2014,7 +2046,14 @@ $("saveCetakanBtn").addEventListener("click", () => saveMenuRecord("cetakan"));
 $("saveBtn").addEventListener("click", () => saveMenuRecord("foil"));
 $("saveOperatorBtn").addEventListener("click", saveOperatorReport);
 for (const type of ["settingan", "cetakan", "foil"]) {
+  $("panel-" + type).addEventListener("input", () => {
+    if (menuSavedLocks.has(type)) setMenuSavedLock(type, false);
+  });
+  $("panel-" + type).addEventListener("change", () => {
+    if (menuSavedLocks.has(type)) setMenuSavedLock(type, false);
+  });
   menuCancelButton(type).addEventListener("click", () => {
+    setMenuSavedLock(type, false);
     clearMenuEdit(type);
     setMenuMessage(type, "", "Edit dibatalkan. Riwayat tidak berubah.");
   });
