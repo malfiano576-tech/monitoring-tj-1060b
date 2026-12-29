@@ -1569,18 +1569,15 @@ function resetAfterSave(saved, identity) {
   clearDraftPhotos();
   clientRequestId = newClientRequestId();
   setNextAdditional(false);
+  // Setelah simpan semua angka kembali 0, kecuali bahan sisa yang
+  // menjadi bahan datang berikutnya; riwayat tetap menyimpan angka asli.
   if (saved.status === "selesai") {
-    // Menu angka 0 setelah simpan; identitas dikosongkan untuk order baru.
     applyIdentityFields({});
-    setNumberField("fIncoming", 0);
-    setNumberField("fFoilIncoming", 0);
   } else {
-    // Berjalan: settingan/cetakan/foil identitas tetap, sisa bahan
-    // menjadi bahan datang dan sisa foil menjadi foil datang berikut.
-    applyIdentityFields(identity);
-    setNumberField("fIncoming", saved.remaining_qty);
-    setNumberField("fFoilIncoming", saved.foil_remaining_qty);
+    applyIdentityFields({ ...identity, materialGsm: "", heaterTemp: "", moldQty: "0", foilQty: "" });
   }
+  setNumberField("fIncoming", saved.status === "selesai" ? 0 : (saved.remaining_qty || 0));
+  setNumberField("fFoilIncoming", 0);
   setNumberField("fAdditional", 0);
   setNumberField("fGood", 0);
   setNumberField("fReject", 0);
