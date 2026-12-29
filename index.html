@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071a33">
+  <meta name="description" content="MONITORING TJ-1060B">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' blob: data: https:; connect-src 'self' https: wss:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>MONITORING TJ-1060B</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MONITORING TJ-1060B">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbarInner">
+      <h1>MONITORING TJ-1060B</h1>
+      <nav id="topMenu" class="topMenu hidden" aria-label="Menu utama">
+        <button type="button" class="topMenuBtn active" data-tab="settingan">Settingan</button>
+        <button type="button" class="topMenuBtn" data-tab="operator">Operator</button>
+        <button type="button" class="topMenuBtn" data-tab="cetakan">Cetakan</button>
+        <button type="button" class="topMenuBtn" data-tab="foil">Foil</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="setupBox" class="card warn hidden">
+      <h2>Pengaturan belum selesai</h2>
+      <p>Aplikasi belum tersambung ke database. Admin perlu menjalankan <code>migration-tj-1060b.sql</code> di project Supabase yang sama, lalu memastikan <code>config.js</code> terisi. Lihat <code>README.md</code>.</p>
+    </section>
+
+    <section id="loginBox" class="card">
+      <div class="tabs authTabs" role="group" aria-label="Masuk atau daftar">
+        <button id="tabLogin" class="btn active" type="button">Masuk</button>
+        <button id="tabRegister" class="btn" type="button">Daftar</button>
+      </div>
+
+      <div id="loginPane">
+        <h2>Masuk</h2>
+        <p class="muted">Masuk memakai email dan kata sandi yang Anda daftarkan sendiri.</p>
+        <form id="loginForm">
+          <label>Email
+            <input id="loginEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="nama@email.com">
+          </label>
+          <label>Kata sandi
+            <input id="loginPassword" type="password" autocomplete="current-password" required>
+          </label>
+          <button class="btn btn-primary btn-big" type="submit">Masuk</button>
+        </form>
+        <p id="loginError" class="error" role="alert"></p>
+        <p id="loginOk" class="ok" role="status"></p>
+        <details>
+          <summary><strong>Lupa kata sandi?</strong></summary>
+          <form id="forgotForm">
+            <label>Email yang terdaftar
+              <input id="forgotEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="nama@email.com">
+            </label>
+            <button class="btn btn-big" type="submit">Kirim tautan atur ulang kata sandi</button>
+            <p id="forgotMsg" role="status"></p>
+          </form>
+        </details>
+      </div>
+
+      <div id="registerPane" class="hidden">
+        <h2>Daftar akun operator</h2>
+        <p class="muted">Daftar memakai email Anda sendiri. Setelah mendaftar, periksa email untuk konfirmasi, lalu tunggu persetujuan admin sebelum bisa mengakses data laporan.</p>
+        <form id="registerForm">
+          <label>Nama lengkap
+            <input id="registerName" type="text" autocomplete="name" required placeholder="Nama operator">
+          </label>
+          <label>Email sendiri
+            <input id="registerEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="nama@email.com">
+          </label>
+          <label>Shift
+            <select id="registerShift" required>
+              <option value="pagi">Shift pagi</option>
+              <option value="malam">Shift malam</option>
+            </select>
+          </label>
+          <label>Kata sandi (minimal 8 karakter)
+            <input id="registerPassword" type="password" autocomplete="new-password" minlength="8" required>
+          </label>
+          <label>Ulangi kata sandi
+            <input id="registerPasswordConfirm" type="password" autocomplete="new-password" minlength="8" required>
+          </label>
+          <button class="btn btn-primary btn-big" type="submit">Daftar</button>
+        </form>
+        <p id="registerError" class="error" role="alert"></p>
+        <p id="registerOk" class="ok" role="status"></p>
+      </div>
+    </section>
+
+    <section id="pendingBox" class="card warn hidden">
+      <h2 id="pendingTitle">Menunggu persetujuan admin</h2>
+      <p id="pendingText">Akun Anda sudah terdaftar, tetapi belum disetujui admin. Anda belum bisa melihat data laporan atau foto. Hubungi admin untuk meminta persetujuan.</p>
+      <p id="pendingUser" class="muted"></p>
+      <div class="actions">
+        <button id="pendingRecheckBtn" class="btn btn-primary" type="button">Periksa lagi</button>
+        <button id="pendingLogoutBtn" class="btn" type="button">Keluar</button>
+      </div>
+    </section>
+
+    <section id="recoveryBox" class="card hidden">
+      <h2>Atur kata sandi baru</h2>
+      <p class="muted">Masukkan kata sandi baru untuk akun Anda. Minimal 8 karakter.</p>
+      <form id="recoveryForm">
+        <label>Kata sandi baru
+          <input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label>Ulangi kata sandi baru
+          <input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <button class="btn btn-primary btn-big" type="submit">Simpan kata sandi baru</button>
+        <p id="recoveryMsg" role="status"></p>
+      </form>
+    </section>
+
+    <div id="appBox" class="hidden">
+      <section class="card userbar">
+        <div>
+          <strong id="userName">-</strong>
+          <span id="userRole" class="badge"></span>
+          <div id="userEmail" class="muted small"></div>
+          <div id="clock" class="muted small" aria-live="off">Memuat waktu…</div>
+        </div>
+        <button id="logoutBtn" class="btn" type="button">Keluar</button>
+      </section>
+
+      <form id="reportForm">
+        <input id="editingId" type="hidden">
+        <input id="fDate" type="hidden">
+
+        <section class="card tabPanel" id="panel-settingan">
+          <h2 id="formTitle">Settingan Mesin</h2>
+          <p class="muted">Diisi sebelum mesin dijalankan.</p>
+          <label>Nama bahan
+            <input id="fMaterialName" type="text" autocomplete="off" placeholder="Masukkan nama bahan">
+          </label>
+          <div class="grid2">
+            <label>Tebal bahan
+              <span class="unitWrap">
+                <input id="fMaterialGsm" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0">
+                <span class="unit">gsm</span>
+              </span>
+            </label>
+            <label class="catField catHeat">Suhu heater
+              <span class="unitWrap">
+                <input id="fHeaterTemp" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0">
+                <span class="unit">°C</span>
+              </span>
+            </label>
+          </div>
+          <button class="btn btn-big" type="button" data-go="operator">Lanjut ke Operator →</button>
+        </section>
+
+        <section class="card tabPanel hidden" id="panel-operator">
+          <h2>Laporan Operator</h2>
+          <p class="muted">Diisi operator setelah mesin berjalan atau saat pergantian shift.</p>
+
+          <span class="label">Shift</span>
+          <div class="shiftRow" role="group" aria-label="Pilih shift">
+            <button id="shiftPagi" class="btn shiftBtn" type="button">Shift Pagi</button>
+            <button id="shiftMalam" class="btn shiftBtn" type="button">Shift Malam</button>
+          </div>
+
+          <label>Nama operator
+            <input id="fOperator" type="text" autocomplete="off" placeholder="Isi manual nama operator shift ini">
+          </label>
+
+          <label>Nama barang / order
+            <input id="fProduct" type="text" autocomplete="off" placeholder="Masukkan nama barang atau order">
+          </label>
+          <div id="rememberedGoodsWrap" class="hidden">
+            <div class="hint"><strong>Barang yang sudah pernah tercatat di TJ-1060B:</strong></div>
+            <div id="rememberedGoods" class="rememberedGoods"></div>
+          </div>
+
+          <label class="catField catIncoming">Bahan datang
+            <input id="fIncoming" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
+          </label>
+          <div class="hint">Setelah laporan disimpan, bahan sisa otomatis menjadi bahan datang shift berikutnya.</div>
+          <label class="catField catAdditional">Tambahan bahan datang
+            <input id="fAdditional" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
+          </label>
+
+          <div class="grid2">
+            <label class="catField catGood">Hasil produksi
+              <input id="fGood" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
+            </label>
+            <label class="catField catReject">Reject / waste
+              <input id="fReject" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
+            </label>
+          </div>
+
+          <fieldset class="rejectBox catRejectBox">
+            <legend>Rincian reject</legend>
+            <div id="rejectRows"></div>
+            <button id="addRejectBtn" class="btn addReject" type="button">＋ Tambah keterangan reject</button>
+            <datalist id="causeSuggestions"></datalist>
+            <div id="rejectTotal" class="rejectTotal"></div>
+            <p class="hint">Tulis keterangan reject dan jumlahnya masing-masing. Total rincian tidak boleh melebihi reject / waste.</p>
+            <p id="causeError" class="error" role="alert"></p>
+          </fieldset>
+
+          <fieldset class="catRejectBox">
+            <legend>Foto reject (maksimal 10 per laporan)</legend>
+            <div class="photoBtns">
+              <label class="btn btn-big photoLabel">Ambil Foto
+                <input id="photoCamera" type="file" accept="image/*" capture="environment" hidden>
+              </label>
+              <label class="btn btn-big photoLabel">Dari Galeri
+                <input id="photoGallery" type="file" accept="image/*" multiple hidden>
+              </label>
+            </div>
+            <p class="muted small">Foto laporan yang sudah tersimpan langsung diunggah saat dipilih. Foto laporan baru menempel saat laporan disimpan.</p>
+            <div id="photoPreview" class="photoGrid"></div>
+          </fieldset>
+
+          <span class="label catLabel catRemaining">Bahan sisa</span>
+          <div id="sisaBox" class="sisaBox">
+            <div id="fRemaining" class="sisaNum">0</div>
+            <p id="sisaFormula" class="hint"></p>
+          </div>
+
+          <span class="label">Ada tambahan bahan berikutnya?</span>
+          <div class="shiftRow" role="group" aria-label="Tambahan bahan berikutnya">
+            <button id="nextAddNo" class="btn choiceBtn" type="button">Tidak ada</button>
+            <button id="nextAddYes" class="btn choiceBtn" type="button">Ada tambahan</button>
+          </div>
+
+          <label>Catatan
+            <textarea id="fNotes" rows="3" placeholder="Catatan tambahan (boleh kosong)"></textarea>
+          </label>
+
+          <div id="statusBox" class="statusBox zero">MENU 0</div>
+          <button class="btn btn-big" type="button" data-go="cetakan">Lanjut ke Cetakan →</button>
+        </section>
+
+        <section class="card tabPanel hidden" id="panel-cetakan">
+          <h2>Data Cetakan</h2>
+          <p class="muted">Data dan kondisi cetakan yang digunakan.</p>
+          <label>Nama cetakan
+            <input id="fMoldName" type="text" autocomplete="off" placeholder="Masukkan nama cetakan">
+          </label>
+          <label>Ukuran cetakan
+            <input id="fMoldSize" type="text" autocomplete="off" placeholder="Contoh: 500 × 350 mm">
+          </label>
+          <div class="grid2">
+            <label>Jumlah cetakan
+              <input id="fMoldQty" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
+            </label>
+            <label>Bahan cetakan
+              <input id="fMoldMaterial" type="text" autocomplete="off" placeholder="Masukkan bahan cetakan">
+            </label>
+          </div>
+          <label>Kondisi cetakan
+            <select id="fMoldCondition">
+              <option value="">Pilih kondisi cetakan</option>
+              <option value="Baik">Baik</option>
+              <option value="Kotor, perlu dibersihkan">Kotor, perlu dibersihkan</option>
+              <option value="Ada bagian rusak">Ada bagian rusak</option>
+              <option value="Perlu perbaikan">Perlu perbaikan</option>
+            </select>
+          </label>
+          <label>Keterangan kondisi cetakan
+            <textarea id="fMoldConditionNotes" rows="2" placeholder="Keterangan tambahan (boleh kosong)"></textarea>
+          </label>
+          <button class="btn btn-big" type="button" data-go="foil">Lanjut ke Foil →</button>
+        </section>
+
+        <section class="card tabPanel hidden" id="panel-foil">
+          <h2>Data Foil</h2>
+          <p class="muted">Data foil dan sisa foil setelah produksi.</p>
+          <div class="grid2">
+            <label>Ukuran foil
+              <input id="fFoilSize" type="text" autocomplete="off" placeholder="Contoh: 640 mm">
+            </label>
+            <label>Jumlah foil
+              <input id="fFoilQty" type="text" autocomplete="off" placeholder="Contoh: 1 roll">
+            </label>
+          </div>
+          <div class="grid2">
+            <label>Warna foil
+              <input id="fFoilColor" type="text" autocomplete="off" placeholder="Masukkan warna foil">
+            </label>
+            <label>Kode foil
+              <input id="fFoilCode" type="text" autocomplete="off" placeholder="Masukkan kode foil">
+            </label>
+          </div>
+          <div class="grid2">
+            <label class="catField catIncoming">Foil datang
+              <input id="fFoilIncoming" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
+            </label>
+            <label class="catField catReject">Foil terpakai
+              <input id="fFoilUsed" class="angka" type="text" inputmode="numeric" pattern="[0-9.]*" autocomplete="off" value="0">
+            </label>
+          </div>
+          <span class="label catLabel catFoilLabel">Sisa foil</span>
+          <div id="foilSisaBox" class="foilSisaBox">
+            <div id="fFoilRemaining" class="foilSisaNum">0</div>
+            <p id="foilSisaFormula" class="hint"></p>
+          </div>
+          <label>Keterangan ukuran
+            <input id="fFoilSizeNotes" type="text" autocomplete="off" placeholder="Contoh: 640 mm × 120 m, sisa 1/2 roll">
+          </label>
+
+          <p id="formError" class="error" role="alert"></p>
+          <p id="formOk" class="ok" role="status"></p>
+          <div class="actions">
+            <button id="saveBtn" class="btn btn-primary btn-big" type="submit">Simpan Laporan</button>
+            <button id="cancelEditBtn" class="btn btn-big hidden" type="button">Batal edit</button>
+          </div>
+        </section>
+      </form>
+
+      <section class="card">
+        <h2 id="listTitle">Riwayat Laporan TJ-1060B</h2>
+        <label>Cari riwayat
+          <input id="searchText" type="search" autocomplete="off" placeholder="Nama barang, operator, bahan, cetakan, atau kode foil">
+        </label>
+        <p id="listInfo" class="muted"></p>
+        <div id="reportList" class="reportList"></div>
+      </section>
+
+      <section id="adminPanel" class="card hidden">
+        <h2>Panel admin — persetujuan operator</h2>
+        <p class="muted">Operator yang baru mendaftar belum bisa mengakses data apa pun sebelum Anda menyetujuinya di sini. Akun yang sama juga dipakai di aplikasi Folder Glue.</p>
+        <h3>Menunggu persetujuan</h3>
+        <div id="pendingList"></div>
+        <h3>Pengguna terdaftar</h3>
+        <div id="approvedList"></div>
+        <p id="adminMsg" role="status"></p>
+      </section>
+
+      <section class="card">
+        <details>
+          <summary><strong>Ganti kata sandi</strong></summary>
+          <p class="muted small">Ganti kata sandi akun Anda. Minimal 8 karakter.</p>
+          <form id="changePasswordForm">
+            <div class="grid2">
+              <label>Kata sandi baru
+                <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required>
+              </label>
+              <label>Ulangi kata sandi baru
+                <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required>
+              </label>
+            </div>
+            <button class="btn" type="submit">Simpan kata sandi baru</button>
+            <p id="changePasswordMsg" role="status"></p>
+          </form>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <div id="photoModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Foto besar">
+    <button id="modalClose" class="btn modalBtn" type="button">✕ Tutup</button>
+    <img id="modalImg" alt="Foto laporan">
+    <div class="modalActions">
+      <button id="modalPrev" class="btn" type="button">← Sebelumnya</button>
+      <button id="modalDelete" class="btn btn-danger hidden" type="button">Hapus foto</button>
+      <button id="modalNext" class="btn" type="button">Berikutnya →</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
