@@ -634,6 +634,9 @@ function normalizeReport(r) {
     material_gsm: Number(r.material_gsm || 0),
     heater_temperature: Number(r.heater_temperature || 0),
     speed_smooth: Number(r.speed_smooth || 0),
+    work_start: r.work_start || "",
+    work_end: r.work_end || "",
+    hasil_per_jam: Number(r.hasil_per_jam || 0),
     incoming_qty: incoming,
     additional_qty: additional,
     good_qty: Number(r.good_qty || 0),
@@ -1120,6 +1123,7 @@ function reportCardHtml(r) {
       <div class="kvCat kvIncoming">Bahan datang<b>${fmtNum(r.incoming_qty)}</b></div>
       <div class="kvCat kvAdditional">Tambahan bahan datang<b>${fmtNum(r.additional_qty)}</b></div>
       <div class="kvCat kvGood">Hasil produksi<b>${fmtNum(r.good_qty)}</b></div>
+      ${r.hasil_per_jam ? `<div class="kvCat kvGood">Hasil per jam<b>${fmtNum(r.hasil_per_jam)} / jam</b></div>` : ""}
       <div class="kvCat kvReject">Reject / waste<b>${fmtNum(r.reject_qty)}</b></div>
       <div class="kvCat kvReject">% Reject<b>${fmtPct(r.good_qty, r.reject_qty)}</b></div>
       <div class="kvCat kvRemaining">Bahan sisa<b>${fmtNum(r.remaining_qty)}</b></div>
@@ -1275,6 +1279,14 @@ function cleanRejectDetails() {
 function rejectDetailTotal() {
   return cleanRejectDetails().reduce((sum, d) => sum + d.qty, 0);
 }
+function hasilPerJamCalc(good) {
+  const a = $("fWorkStart")?.value, b = $("fWorkEnd")?.value;
+  if (!a || !b || !good) return 0;
+  const [ah, am] = a.split(":").map(Number), [bh, bm] = b.split(":").map(Number);
+  let mins = (bh * 60 + bm) - (ah * 60 + am);
+  if (mins <= 0) mins += 24 * 60;
+  return Math.round((good / (mins / 60)) * 100) / 100;
+}
 function updateFormCalc() {
   const n = formNumbers();
   const sisa = calcSisa(n.incoming, n.additional, n.good, n.reject);
@@ -1285,6 +1297,8 @@ function updateFormCalc() {
   $("sisaFormula").textContent =
     `Otomatis terisi: ${fmtNum(n.incoming)} + ${fmtNum(n.additional)} − ${fmtNum(n.good)} − ${fmtNum(n.reject)} = ${fmtNum(sisa)}`;
   $("sisaBox").classList.toggle("negative", sisa < 0);
+  const hpj = hasilPerJamCalc(n.good);
+  if ($("fHasilPerJam")) $("fHasilPerJam").value = hpj ? fmtNum(hpj) + " / jam" : "";
   $("fFoilRemaining").textContent = fmtNum(foilSisa);
   $("foilSisaFormula").textContent =
     `Otomatis terisi: ${fmtNum(n.foilIncoming)} − ${fmtNum(n.foilUsed)} = ${fmtNum(foilSisa)}`;
@@ -1500,6 +1514,8 @@ function identityFields() {
     materialGsm: $("fMaterialGsm").value,
     heaterTemp: $("fHeaterTemp").value,
     speedSmooth: $("fSpeedSmooth").value,
+    workStart: $("fWorkStart").value,
+    workEnd: $("fWorkEnd").value,
     product: $("fProduct").value,
     moldName: $("fMoldName").value,
     moldSize: $("fMoldSize").value,
@@ -1519,6 +1535,8 @@ function applyIdentityFields(v) {
   $("fMaterialGsm").value = v.materialGsm || "";
   $("fHeaterTemp").value = v.heaterTemp || "";
   $("fSpeedSmooth").value = v.speedSmooth || "";
+  $("fWorkStart").value = v.workStart || "";
+  $("fWorkEnd").value = v.workEnd || "";
   $("fProduct").value = v.product || "";
   $("fMoldName").value = v.moldName || "";
   $("fMoldSize").value = v.moldSize || "";
@@ -1645,6 +1663,8 @@ function startEdit(id) {
     materialGsm: r.material_gsm || "",
     heaterTemp: r.heater_temperature || "",
     speedSmooth: r.speed_smooth || "",
+    workStart: (r.work_start || "").slice(0,5),
+    workEnd: (r.work_end || "").slice(0,5),
     product: r.product,
     moldName: r.mold_name,
     moldSize: r.mold_size,
@@ -1772,6 +1792,9 @@ async function saveOperatorReport() {
     incoming_qty: n.incoming,
     additional_qty: n.additional,
     good_qty: n.good,
+    work_start: $("fWorkStart").value || null,
+    work_end: $("fWorkEnd").value || null,
+    hasil_per_jam: hasilPerJamCalc(n.good),
     reject_qty: n.reject,
     remaining_qty: n.sisa,
     has_next_additional: hasNextAdditional,
