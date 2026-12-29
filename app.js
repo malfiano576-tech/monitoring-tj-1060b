@@ -2,7 +2,8 @@
 
 // MONITORING TJ-1060B — aplikasi terpisah dari Folder Glue.
 // Akun/profiles memakai project Supabase yang sama, tetapi data laporan
-// memakai tabel tj_reports / tj_reject_causes / tj_report_photos dan
+// memakai tabel tj_reports / tj_reject_causes / tj_report_photos,
+// tj_menu_records untuk riwayat Settingan/Cetakan/Foil terpisah, dan
 // bucket privat tj-report-photos. Data Folder Glue tidak disentuh.
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,10 @@ let supabaseClient = null;
 let currentUser = null;
 let profile = null;
 let reports = [];
+let menuRecords = [];
+let historyFilter = "all";
+let editingMenuRecord = null; // {id, record_type, client_request_id}
+let menuSaving = false;
 let causes = [];
 let photos = []; // metadata + signedUrl
 let selectedShift = "pagi";
@@ -283,6 +288,7 @@ function showOnly(boxId) {
 }
 function clearReportData() {
   reports = [];
+  menuRecords = [];
   causes = [];
   photos = [];
   allProfiles = [];
@@ -292,7 +298,7 @@ function clearReportData() {
 // aplikasi dibuka, lalu data terbaru dimuat di belakang. Cache hanya
 // dibuat setelah akun terbukti approved, dikunci per user id, dan
 // dibersihkan saat logout / akun tidak approved.
-function cacheKey(userId) { return `monitoring-tj-1060b-v1:${userId}`; }
+function cacheKey(userId) { return `monitoring-tj-1060b-v2:${userId}`; }
 function readCache(userId) {
   try {
     const raw = localStorage.getItem(cacheKey(userId));
@@ -308,6 +314,7 @@ function writeCache() {
     localStorage.setItem(cacheKey(currentUser.id), JSON.stringify({
       profile,
       reports,
+      menuRecords,
       causes,
       photos: photos.map(({ signedUrl, ...rest }) => rest),
       savedAt: Date.now(),
@@ -316,9 +323,11 @@ function writeCache() {
 }
 function clearCache(userId) {
   try {
-    if (userId) localStorage.removeItem(cacheKey(userId));
-    else Object.keys(localStorage)
-      .filter((k) => k.startsWith("monitoring-tj-1060b-v1:"))
+    if (userId) {
+      localStorage.removeItem(cacheKey(userId));
+      localStorage.removeItem(`monitoring-tj-1060b-v1:${userId}`);
+    } else Object.keys(localStorage)
+      .filter((k) => k.startsWith("monitoring-tj-1060b-v"))
       .forEach((k) => localStorage.removeItem(k));
   } catch (_) {}
 }
@@ -368,6 +377,7 @@ async function handleSessionInner(session) {
   if (cached) {
     profile = cached.profile;
     reports = cached.reports || [];
+    menuRecords = cached.menuRecords || [];
     causes = cached.causes || [];
     photos = cached.photos || [];
     applyProfileUi();
@@ -628,20 +638,33 @@ function normalizeReport(r) {
   };
 }
 
+function normalizeMenuRecord(r) {
+  return {
+    ...r,
+    record_type: r.record_type || "",
+    data: r.data && typeof r.data === "object" ? r.data : {},
+    operator_name: r.operator_name || "",
+  };
+}
+
 async function loadData() {
   if (!supabaseClient || profile?.status !== "approved") return;
   if (loadInFlight) return loadInFlight;
   loadInFlight = (async () => {
-    const [r, c, p] = await Promise.all([
+    const [r, c, p, m] = await Promise.all([
       supabaseClient.from("tj_reports").select("*").order("report_date", { ascending: false }).order("created_at", { ascending: false }).limit(2000),
       supabaseClient.from("tj_reject_causes").select("*").limit(10000),
       supabaseClient.from("tj_report_photos").select("*").order("created_at").limit(5000),
+      supabaseClient.from("tj_menu_records").select("*").order("created_at", { ascending: false }).limit(2000),
     ]);
     if (r.error || c.error || p.error) {
       $("listInfo").textContent = "Gagal memuat data terbaru: " + (r.error || c.error || p.error).message;
       return;
     }
     reports = (r.data || []).map(normalizeReport);
+    // Bila migration riwayat menu belum dijalankan, riwayat operator
+    // lama tetap tampil; simpan menu terpisah akan memberi petunjuk.
+    menuRecords = m.error ? [] : (m.data || []).map(normalizeMenuRecord);
     causes = c.data || [];
     photos = p.data || [];
     if (photos.length) {
@@ -836,26 +859,76 @@ async function updateProfile(id, patch) {
   await loadProfiles();
 }
 
-// ---------- Riwayat + pencarian sederhana ----------
+// ---------- Riwayat gabungan + filter per menu ----------
+const HISTORY_LABELS = {
+  settingan: "Settingan",
+  operator: "Operator",
+  cetakan: "Cetakan",
+  foil: "Foil",
+};
+document.querySelectorAll("[data-history-filter]").forEach((btn) =>
+  btn.addEventListener("click", () => {
+    historyFilter = btn.dataset.historyFilter;
+    renderAll();
+  })
+);
 $("searchText").addEventListener("input", renderAll);
-function visibleReports() {
+
+function historyItems() {
+  const operatorItems = reports.map((r) => ({
+    kind: "operator",
+    id: r.id,
+    created_at: r.created_at || `${r.report_date}T12:00:00+07:00`,
+    report: r,
+  }));
+  const menuItems = menuRecords.map((r) => ({
+    kind: r.record_type,
+    id: r.id,
+    created_at: r.created_at,
+    record: r,
+  }));
+  return [...operatorItems, ...menuItems]
+    .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+}
+function historySearchText(item) {
+  if (item.kind === "operator") {
+    const r = item.report;
+    return [HISTORY_LABELS.operator, r.product, r.operator_name, r.shift, r.status, r.notes]
+      .join(" ").toLowerCase();
+  }
+  const r = item.record;
+  return [HISTORY_LABELS[item.kind] || item.kind, r.operator_name, JSON.stringify(r.data || {})]
+    .join(" ").toLowerCase();
+}
+function visibleHistoryItems() {
   const q = $("searchText").value.trim().toLowerCase();
-  if (!q) return reports;
-  return reports.filter((r) =>
-    [r.product, r.operator_name, r.material_name, r.mold_name, r.foil_code, r.foil_color]
-      .some((v) => String(v || "").toLowerCase().includes(q))
+  return historyItems().filter((item) =>
+    (historyFilter === "all" || item.kind === historyFilter) &&
+    (!q || historySearchText(item).includes(q))
   );
 }
 function renderAll() {
-  const subset = visibleReports();
+  document.querySelectorAll("[data-history-filter]").forEach((btn) =>
+    btn.classList.toggle("active", btn.dataset.historyFilter === historyFilter)
+  );
+  const subset = visibleHistoryItems();
   const searching = Boolean($("searchText").value.trim());
-  $("listTitle").textContent = searching ? "Hasil pencarian" : "Riwayat Laporan TJ-1060B";
+  const filterLabel = historyFilter === "all" ? "Semua" : HISTORY_LABELS[historyFilter];
+  $("listTitle").textContent = searching
+    ? `Hasil pencarian — ${filterLabel}`
+    : historyFilter === "all"
+      ? "Riwayat Laporan TJ-1060B"
+      : `Riwayat ${filterLabel} TJ-1060B`;
   $("listInfo").textContent = subset.length
-    ? `${subset.length} laporan ditampilkan.`
+    ? `${subset.length} riwayat ${filterLabel} ditampilkan.`
     : searching
-      ? "Tidak ada laporan yang cocok dengan pencarian."
-      : "Belum ada laporan. Riwayat mulai kosong, silakan isi laporan pertama.";
-  $("reportList").innerHTML = subset.map(reportCardHtml).join("");
+      ? "Tidak ada riwayat yang cocok dengan pencarian."
+      : historyFilter === "all"
+        ? "Belum ada riwayat. Riwayat mulai kosong, silakan simpan menu pertama."
+        : `Belum ada riwayat ${filterLabel}.`;
+  $("reportList").innerHTML = subset.map((item) =>
+    item.kind === "operator" ? reportCardHtml(item.report) : menuRecordCardHtml(item.record)
+  ).join("");
   bindReportCards();
 }
 
@@ -873,19 +946,17 @@ function reportCardHtml(r) {
       <span class="tag">Tersimpan</span>
     </div>`).join("");
   return `
-  <article class="reportCard" data-report-card="${r.id}">
+  <article class="reportCard history-operator" data-report-card="${r.id}">
     <div class="reportHead">
       <strong>${escapeHtml(r.product)}</strong>
       <span class="headBadges">
+        <span class="historyBadge historyBadge-operator">OPERATOR</span>
         <span class="orderBadge ${done ? "selesai" : ""}">${done ? "SELESAI" : "BERJALAN"}</span>
         <span class="shiftBadge ${r.shift === "malam" ? "malam" : ""}">${r.shift === "pagi" ? "SHIFT PAGI" : "SHIFT MALAM"}</span>
       </span>
     </div>
     <div class="muted">${fmtDate(r.report_date)} • Operator: ${escapeHtml(r.operator_name)}</div>
     <div class="kv">
-      <div>Nama bahan<b>${escapeHtml(r.material_name || "-")}</b></div>
-      <div>Tebal bahan<b>${fmtNum(r.material_gsm)} gsm</b></div>
-      <div>Suhu heater<b>${fmtNum(r.heater_temperature)} °C</b></div>
       <div class="kvCat kvIncoming">Bahan datang<b>${fmtNum(r.incoming_qty)}</b></div>
       <div class="kvCat kvAdditional">Tambahan bahan datang<b>${fmtNum(r.additional_qty)}</b></div>
       <div class="kvCat kvGood">Hasil produksi<b>${fmtNum(r.good_qty)}</b></div>
@@ -894,24 +965,6 @@ function reportCardHtml(r) {
       <div class="kvCat kvRemaining">Bahan sisa<b>${fmtNum(r.remaining_qty)}</b></div>
       <div>Tambahan berikutnya<b>${r.has_next_additional ? "Ada" : "Tidak ada"}</b></div>
       <div>Status<b>${done ? "Selesai" : "Berjalan"}</b></div>
-    </div>
-    <div class="kv">
-      <div>Cetakan<b>${escapeHtml(r.mold_name || "-")}</b></div>
-      <div>Ukuran cetakan<b>${escapeHtml(r.mold_size || "-")}</b></div>
-      <div>Jumlah cetakan<b>${fmtNum(r.mold_qty)}</b></div>
-      <div>Bahan cetakan<b>${escapeHtml(r.mold_material || "-")}</b></div>
-      <div>Kondisi cetakan<b>${escapeHtml(r.mold_condition || "-")}</b></div>
-    </div>
-    ${r.mold_condition_notes ? `<p>Keterangan kondisi cetakan: ${escapeHtml(r.mold_condition_notes)}</p>` : ""}
-    <div class="kv">
-      <div>Ukuran foil<b>${escapeHtml(r.foil_size || "-")}</b></div>
-      <div>Jumlah foil<b>${escapeHtml(r.foil_qty || "-")}</b></div>
-      <div>Warna foil<b>${escapeHtml(r.foil_color || "-")}</b></div>
-      <div>Kode foil<b>${escapeHtml(r.foil_code || "-")}</b></div>
-      <div class="kvCat kvIncoming">Foil datang<b>${fmtNum(r.foil_incoming_qty)}</b></div>
-      <div class="kvCat kvReject">Foil terpakai<b>${fmtNum(r.foil_used_qty)}</b></div>
-      <div class="kvCat kvFoil">Sisa foil<b>${fmtNum(r.foil_remaining_qty)}</b></div>
-      <div>Keterangan ukuran<b>${escapeHtml(r.foil_size_notes || "-")}</b></div>
     </div>
     <div class="rejectCaption"><strong>Keterangan reject</strong> <span class="muted">(dirinci ${fmtNum(detailed)} dari ${fmtNum(r.reject_qty)}${r.reject_qty > detailed ? `, belum dirinci ${fmtNum(r.reject_qty - detailed)}` : ""})</span></div>
     <div class="causeTags">${causeTags}</div>
@@ -925,12 +978,76 @@ function reportCardHtml(r) {
   </article>`;
 }
 
+function menuRecordTitle(r) {
+  const d = r.data || {};
+  if (r.record_type === "settingan") return d.material_name || "Settingan";
+  if (r.record_type === "cetakan") return d.mold_name || "Cetakan";
+  if (r.record_type === "foil") return d.foil_code || d.foil_size || "Foil";
+  return HISTORY_LABELS[r.record_type] || "Riwayat";
+}
+function menuRecordCardHtml(r) {
+  const d = r.data || {};
+  const label = HISTORY_LABELS[r.record_type] || r.record_type;
+  let body = "";
+  if (r.record_type === "settingan") {
+    body = `<div class="kv">
+      <div>Nama bahan<b>${escapeHtml(d.material_name || "-")}</b></div>
+      <div>Tebal bahan<b>${fmtNum(d.material_gsm)} gsm</b></div>
+      <div>Suhu heater<b>${fmtNum(d.heater_temperature)} °C</b></div>
+    </div>`;
+  } else if (r.record_type === "cetakan") {
+    body = `<div class="kv">
+      <div>Cetakan<b>${escapeHtml(d.mold_name || "-")}</b></div>
+      <div>Ukuran cetakan<b>${escapeHtml(d.mold_size || "-")}</b></div>
+      <div>Jumlah cetakan<b>${fmtNum(d.mold_qty)}</b></div>
+      <div>Bahan cetakan<b>${escapeHtml(d.mold_material || "-")}</b></div>
+      <div>Kondisi cetakan<b>${escapeHtml(d.mold_condition || "-")}</b></div>
+    </div>
+    ${d.mold_condition_notes ? `<p>Keterangan kondisi cetakan: ${escapeHtml(d.mold_condition_notes)}</p>` : ""}`;
+  } else if (r.record_type === "foil") {
+    body = `<div class="kv">
+      <div>Ukuran foil<b>${escapeHtml(d.foil_size || "-")}</b></div>
+      <div>Jumlah foil<b>${escapeHtml(d.foil_qty || "-")}</b></div>
+      <div>Warna foil<b>${escapeHtml(d.foil_color || "-")}</b></div>
+      <div>Kode foil<b>${escapeHtml(d.foil_code || "-")}</b></div>
+      <div class="kvCat kvIncoming">Foil datang<b>${fmtNum(d.foil_incoming_qty)}</b></div>
+      <div class="kvCat kvReject">Foil terpakai<b>${fmtNum(d.foil_used_qty)}</b></div>
+      <div class="kvCat kvFoil">Sisa foil<b>${fmtNum(d.foil_remaining_qty)}</b></div>
+      <div>Keterangan ukuran<b>${escapeHtml(d.foil_size_notes || "-")}</b></div>
+    </div>`;
+  }
+  return `
+  <article class="reportCard history-${escapeHtml(r.record_type)}" data-menu-card="${r.id}">
+    <div class="reportHead">
+      <strong>${escapeHtml(menuRecordTitle(r))}</strong>
+      <span class="headBadges">
+        <span class="historyBadge historyBadge-${escapeHtml(r.record_type)}">${escapeHtml(label.toUpperCase())}</span>
+      </span>
+    </div>
+    <div class="muted">${fmtDateTime(r.created_at)} • Disimpan oleh: ${escapeHtml(r.operator_name || "-")}</div>
+    ${body}
+    <div class="actions">
+      ${canEditMenuRecord(r) ? `<button type="button" class="btn" data-edit-menu="${r.id}">Edit</button>` : ""}
+      ${isAdmin() ? `<button type="button" class="btn btn-danger" data-delete-menu="${r.id}">Hapus</button>` : ""}
+    </div>
+  </article>`;
+}
+function canEditMenuRecord(r) {
+  return profile && (profile.role === "admin" || r.operator_id === currentUser.id);
+}
+
 function bindReportCards() {
   document.querySelectorAll("[data-edit]").forEach((btn) =>
     btn.addEventListener("click", () => startEdit(btn.dataset.edit))
   );
   document.querySelectorAll("[data-delete]").forEach((btn) =>
     btn.addEventListener("click", () => deleteReport(btn.dataset.delete))
+  );
+  document.querySelectorAll("[data-edit-menu]").forEach((btn) =>
+    btn.addEventListener("click", () => startEditMenuRecord(btn.dataset.editMenu))
+  );
+  document.querySelectorAll("[data-delete-menu]").forEach((btn) =>
+    btn.addEventListener("click", () => deleteMenuRecord(btn.dataset.deleteMenu))
   );
   document.querySelectorAll("[data-add-photo]").forEach((input) =>
     input.addEventListener("change", async () => {
@@ -1028,7 +1145,7 @@ function updateFormCalc() {
     statusBox.innerHTML = "MENU 0<small>Menu 0, tetapi barang tercatat dan riwayat tetap ada.</small>";
   } else if (reportStatus(sisa, hasNextAdditional) === "selesai") {
     statusBox.className = "statusBox done";
-    statusBox.innerHTML = "BAHAN HABIS — SELESAI<small>Tekan Simpan Laporan satu kali di menu Foil. Setelah laporan tersimpan, menu langsung mulai dari 0.</small>";
+    statusBox.innerHTML = "BAHAN HABIS — SELESAI<small>Tekan Simpan Operator satu kali di menu Operator. Setelah laporan tersimpan, menu langsung mulai dari 0.</small>";
   } else {
     statusBox.className = "statusBox run";
     statusBox.innerHTML = "BERJALAN<small>" +
@@ -1257,7 +1374,9 @@ function resetForm() {
   $("reportForm").reset();
   $("editingId").value = "";
   $("formTitle").textContent = "Settingan Mesin";
-  $("saveBtn").textContent = "Simpan Laporan";
+  $("saveBtn").textContent = "Simpan Foil";
+  $("saveOperatorBtn").textContent = "Simpan Operator";
+  $("cancelOperatorEditBtn").classList.add("hidden");
   $("cancelEditBtn").classList.add("hidden");
   $("fDate").value = jakartaToday();
   applyIdentityFields({});
@@ -1282,10 +1401,12 @@ function resetForm() {
   showTab("settingan");
   updateFormCalc();
 }
-$("cancelEditBtn").addEventListener("click", () => {
+function cancelOperatorEdit() {
   resetForm();
-  $("formOk").textContent = "Edit dibatalkan. Riwayat tidak berubah dan menu kembali 0.";
-});
+  $("operatorOk").textContent = "Edit dibatalkan. Riwayat tidak berubah dan menu kembali 0.";
+}
+$("cancelEditBtn").addEventListener("click", cancelOperatorEdit);
+$("cancelOperatorEditBtn").addEventListener("click", cancelOperatorEdit);
 
 // Setelah simpan berhasil: atur menu untuk shift berikutnya sesuai
 // sisa/status, tanpa menyentuh riwayat dan pilihan barang tercatat.
@@ -1293,7 +1414,9 @@ function resetAfterSave(saved, identity) {
   const nextShift = saved.shift === "pagi" ? "malam" : "pagi";
   $("editingId").value = "";
   $("formTitle").textContent = "Settingan Mesin";
-  $("saveBtn").textContent = "Simpan Laporan";
+  $("saveBtn").textContent = "Simpan Foil";
+  $("saveOperatorBtn").textContent = "Simpan Operator";
+  $("cancelOperatorEditBtn").classList.add("hidden");
   $("cancelEditBtn").classList.add("hidden");
   $("fDate").value = jakartaToday();
   $("fOperator").value = ""; // operator berikutnya isi manual
@@ -1333,8 +1456,9 @@ function startEdit(id) {
   if (!r || !canEdit(r)) return;
   $("editingId").value = r.id;
   $("formTitle").textContent = "Edit Laporan — Settingan Mesin";
-  $("saveBtn").textContent = "Simpan Perubahan";
+  $("saveOperatorBtn").textContent = "Simpan Perubahan Operator";
   $("cancelEditBtn").classList.remove("hidden");
+  $("cancelOperatorEditBtn").classList.remove("hidden");
   $("fDate").value = r.report_date;
   setShift(r.shift);
   $("fOperator").value = r.operator_name || "";
@@ -1379,12 +1503,11 @@ function startEdit(id) {
   $("panel-operator").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-$("reportForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
+async function saveOperatorReport() {
   if (saving) return; // simpan cukup sekali
-  $("formError").textContent = "";
+  $("operatorError").textContent = "";
   $("causeError").textContent = "";
-  $("formOk").textContent = "";
+  $("operatorOk").textContent = "";
 
   const operatorName = $("fOperator").value.trim();
   const productValue = $("fProduct").value.trim();
@@ -1393,7 +1516,7 @@ $("reportForm").addEventListener("submit", async (event) => {
   if (!productValue) missing.push($("fProduct"));
   if (missing.length) {
     missing.forEach((el) => el.classList.add("missing"));
-    $("formError").textContent =
+    $("operatorError").textContent =
       "Isi dulu yang merah di menu Operator: " +
       (missing.length === 2 ? "nama operator dan nama barang / order" :
         missing[0].id === "fOperator" ? "nama operator" : "nama barang / order") + ".";
@@ -1405,13 +1528,13 @@ $("reportForm").addEventListener("submit", async (event) => {
 
   const n = updateFormCalc();
   if (n.sisa < 0) {
-    $("formError").textContent =
+    $("operatorError").textContent =
       "Bahan sisa tidak boleh minus. Periksa bahan datang, tambahan bahan datang, hasil produksi, dan reject / waste.";
     showTab("operator");
     return;
   }
   if (n.foilSisa < 0) {
-    $("formError").textContent =
+    $("operatorError").textContent =
       "Sisa foil tidak boleh minus. Foil terpakai tidak boleh melebihi foil datang.";
     showTab("foil");
     return;
@@ -1442,12 +1565,12 @@ $("reportForm").addEventListener("submit", async (event) => {
   const materialGsm = Number($("fMaterialGsm").value || 0);
   const heaterTemp = Number($("fHeaterTemp").value || 0);
   if (!Number.isFinite(materialGsm) || materialGsm < 0) {
-    $("formError").textContent = "Tebal bahan harus angka 0 atau lebih.";
+    $("operatorError").textContent = "Tebal bahan harus angka 0 atau lebih.";
     showTab("settingan");
     return;
   }
   if (!Number.isFinite(heaterTemp) || heaterTemp < 0) {
-    $("formError").textContent = "Suhu heater harus angka 0 atau lebih.";
+    $("operatorError").textContent = "Suhu heater harus angka 0 atau lebih.";
     showTab("settingan");
     return;
   }
@@ -1491,9 +1614,9 @@ $("reportForm").addEventListener("submit", async (event) => {
   };
 
   saving = true;
-  $("saveBtn").disabled = true;
-  const saveLabel = $("saveBtn").textContent;
-  $("saveBtn").textContent = "Menyimpan…";
+  $("saveOperatorBtn").disabled = true;
+  const saveLabel = $("saveOperatorBtn").textContent;
+  $("saveOperatorBtn").textContent = "Menyimpan…";
   try {
     let reportId = editingId;
     if (editingId) {
@@ -1545,7 +1668,7 @@ $("reportForm").addEventListener("submit", async (event) => {
     const saved = normalizeReport({ ...payload, id: reportId });
     await loadData();
     resetAfterSave(saved, identity);
-    $("formOk").textContent = editingId
+    $("operatorOk").textContent = editingId
       ? `Perubahan laporan ${saved.product} shift ${saved.shift} tersimpan satu kali, tidak dobel. Riwayat tetap ada.`
       : saved.status === "selesai"
         ? `Laporan ${saved.product} shift ${saved.shift} tersimpan satu kali. Menu sekarang 0 semua, riwayat tetap ada.`
@@ -1554,15 +1677,202 @@ $("reportForm").addEventListener("submit", async (event) => {
     const migrationHint = /tj_reports|tj_reject_causes|tj_report_photos|schema cache|does not exist/i.test(err.message || "")
       ? " Database mungkin belum menjalankan migration-tj-1060b.sql."
       : "";
-    $("formError").textContent = "Gagal menyimpan: " + err.message + migrationHint;
-    showTab("foil");
-    $("saveBtn").textContent = saveLabel;
+    $("operatorError").textContent = "Gagal menyimpan: " + err.message + migrationHint;
+    showTab("operator");
+    $("saveOperatorBtn").textContent = saveLabel;
   } finally {
     saving = false;
-    $("saveBtn").disabled = false;
-    if ($("saveBtn").textContent === "Menyimpan…") $("saveBtn").textContent = "Simpan Laporan";
+    $("saveOperatorBtn").disabled = false;
+    if ($("saveOperatorBtn").textContent === "Menyimpan…") $("saveOperatorBtn").textContent = saveLabel;
     updateFormCalc();
   }
+}
+
+
+
+// ---------- Simpan tiap menu: Settingan / Cetakan / Foil ----------
+function menuButton(type) {
+  return { settingan: $("saveSettinganBtn"), cetakan: $("saveCetakanBtn"), foil: $("saveBtn") }[type];
+}
+function menuCancelButton(type) {
+  return {
+    settingan: $("cancelSettinganEditBtn"),
+    cetakan: $("cancelCetakanEditBtn"),
+    foil: $("cancelFoilEditBtn"),
+  }[type];
+}
+function setMenuMessage(type, errorText, okText) {
+  const prefix = type === "foil" ? "form" : type;
+  $(prefix + "Error").textContent = errorText || "";
+  $(prefix + "Ok").textContent = okText || "";
+}
+function clearMenuEdit(type) {
+  if (editingMenuRecord?.record_type === type) editingMenuRecord = null;
+  const label = HISTORY_LABELS[type];
+  menuButton(type).textContent = `Simpan ${label}`;
+  menuCancelButton(type).classList.add("hidden");
+}
+function collectMenuData(type) {
+  if (type === "settingan") {
+    const materialGsm = Number($("fMaterialGsm").value || 0);
+    const heaterTemp = Number($("fHeaterTemp").value || 0);
+    if (!$("fMaterialName").value.trim()) return { error: "Isi nama bahan dulu." };
+    if (!Number.isFinite(materialGsm) || materialGsm < 0) return { error: "Tebal bahan harus angka 0 atau lebih." };
+    if (!Number.isFinite(heaterTemp) || heaterTemp < 0) return { error: "Suhu heater harus angka 0 atau lebih." };
+    return { data: {
+      material_name: $("fMaterialName").value.trim(),
+      material_gsm: materialGsm,
+      heater_temperature: heaterTemp,
+    } };
+  }
+  if (type === "cetakan") {
+    if (!$("fMoldName").value.trim()) return { error: "Isi nama cetakan dulu." };
+    if (!$("fMoldSize").value.trim()) return { error: "Isi ukuran cetakan dulu." };
+    return { data: {
+      mold_name: $("fMoldName").value.trim(),
+      mold_size: $("fMoldSize").value.trim(),
+      mold_qty: parseNum($("fMoldQty").value),
+      mold_material: $("fMoldMaterial").value.trim(),
+      mold_condition: $("fMoldCondition").value,
+      mold_condition_notes: $("fMoldConditionNotes").value.trim(),
+    } };
+  }
+  const n = updateFormCalc();
+  if (!$("fFoilSize").value.trim() && !$("fFoilCode").value.trim()) {
+    return { error: "Isi ukuran foil atau kode foil dulu." };
+  }
+  if (n.foilSisa < 0) return { error: "Sisa foil tidak boleh minus. Foil terpakai tidak boleh melebihi foil datang." };
+  return { data: {
+    foil_size: $("fFoilSize").value.trim(),
+    foil_qty: $("fFoilQty").value.trim(),
+    foil_color: $("fFoilColor").value.trim(),
+    foil_code: $("fFoilCode").value.trim(),
+    foil_incoming_qty: n.foilIncoming,
+    foil_used_qty: n.foilUsed,
+    foil_remaining_qty: n.foilSisa,
+    foil_size_notes: $("fFoilSizeNotes").value.trim(),
+  } };
+}
+
+async function saveMenuRecord(type) {
+  if (menuSaving || saving) return;
+  setMenuMessage(type, "", "");
+  const collected = collectMenuData(type);
+  if (collected.error) {
+    setMenuMessage(type, collected.error, "");
+    showTab(type);
+    return;
+  }
+  const editing = editingMenuRecord?.record_type === type ? editingMenuRecord : null;
+  const existing = editing ? menuRecords.find((r) => r.id === editing.id) : null;
+  const payload = {
+    record_type: type,
+    data: collected.data,
+    operator_id: existing ? existing.operator_id : currentUser.id,
+    operator_name: existing?.operator_name || profile.nama,
+    client_request_id: editing?.client_request_id || newClientRequestId(),
+  };
+  const btn = menuButton(type);
+  const label = btn.textContent;
+  menuSaving = true;
+  btn.disabled = true;
+  btn.textContent = "Menyimpan…";
+  try {
+    if (editing) {
+      const { error } = await supabaseClient
+        .from("tj_menu_records").update(payload).eq("id", editing.id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseClient.from("tj_menu_records").insert(payload);
+      if (error) {
+        const duplicate = error.code === "23505" || /duplicate|unique/i.test(error.message || "");
+        if (!duplicate) throw error;
+      }
+    }
+    // Isian semua menu tetap utuh; hanya mode edit menu ini yang selesai.
+    clearMenuEdit(type);
+    historyFilter = type;
+    await loadData();
+    setMenuMessage(type, "", editing
+      ? `Perubahan riwayat ${HISTORY_LABELS[type]} tersimpan, tidak dobel.`
+      : `Riwayat ${HISTORY_LABELS[type]} tersimpan. Isian menu lain tidak berubah.`);
+    showTab(type);
+  } catch (err) {
+    const hint = /tj_menu_records|schema cache|does not exist/i.test(err.message || "")
+      ? " Database mungkin belum menjalankan migration-tj-menu-history.sql."
+      : "";
+    setMenuMessage(type, "Gagal menyimpan: " + err.message + hint, "");
+    btn.textContent = label;
+  } finally {
+    menuSaving = false;
+    btn.disabled = false;
+    if (btn.textContent === "Menyimpan…") btn.textContent = `Simpan ${HISTORY_LABELS[type]}`;
+  }
+}
+
+function startEditMenuRecord(id) {
+  const r = menuRecords.find((x) => x.id === id);
+  if (!r || !canEditMenuRecord(r)) return;
+  const d = r.data || {};
+  // Hanya field menu terkait yang dimuat; isian menu lain tidak disentuh.
+  if (r.record_type === "settingan") {
+    $("fMaterialName").value = d.material_name || "";
+    $("fMaterialGsm").value = d.material_gsm || "";
+    $("fHeaterTemp").value = d.heater_temperature || "";
+  } else if (r.record_type === "cetakan") {
+    $("fMoldName").value = d.mold_name || "";
+    $("fMoldSize").value = d.mold_size || "";
+    setNumberField("fMoldQty", d.mold_qty || 0);
+    $("fMoldMaterial").value = d.mold_material || "";
+    $("fMoldCondition").value = d.mold_condition || "";
+    $("fMoldConditionNotes").value = d.mold_condition_notes || "";
+  } else if (r.record_type === "foil") {
+    $("fFoilSize").value = d.foil_size || "";
+    $("fFoilQty").value = d.foil_qty || "";
+    $("fFoilColor").value = d.foil_color || "";
+    $("fFoilCode").value = d.foil_code || "";
+    setNumberField("fFoilIncoming", d.foil_incoming_qty || 0);
+    setNumberField("fFoilUsed", d.foil_used_qty || 0);
+    $("fFoilSizeNotes").value = d.foil_size_notes || "";
+  } else return;
+  editingMenuRecord = {
+    id: r.id,
+    record_type: r.record_type,
+    client_request_id: r.client_request_id || newClientRequestId(),
+  };
+  menuButton(r.record_type).textContent = `Simpan Perubahan ${HISTORY_LABELS[r.record_type]}`;
+  menuCancelButton(r.record_type).classList.remove("hidden");
+  setMenuMessage(r.record_type, "", "");
+  showTab(r.record_type);
+  updateFormCalc();
+  $("panel-" + r.record_type).scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function deleteMenuRecord(id) {
+  const r = menuRecords.find((x) => x.id === id);
+  if (!r || !isAdmin()) return;
+  if (!confirm(`Hapus riwayat ${HISTORY_LABELS[r.record_type]} "${menuRecordTitle(r)}"?`)) return;
+  const { error } = await supabaseClient.from("tj_menu_records").delete().eq("id", id);
+  if (error) { alert("Gagal menghapus riwayat: " + error.message); return; }
+  if (editingMenuRecord?.id === id) clearMenuEdit(r.record_type);
+  await loadData();
+}
+
+$("saveSettinganBtn").addEventListener("click", () => saveMenuRecord("settingan"));
+$("saveCetakanBtn").addEventListener("click", () => saveMenuRecord("cetakan"));
+$("saveBtn").addEventListener("click", () => saveMenuRecord("foil"));
+$("saveOperatorBtn").addEventListener("click", saveOperatorReport);
+for (const type of ["settingan", "cetakan", "foil"]) {
+  menuCancelButton(type).addEventListener("click", () => {
+    clearMenuEdit(type);
+    setMenuMessage(type, "", "Edit dibatalkan. Riwayat tidak berubah.");
+  });
+}
+// Enter di dalam form menyimpan menu yang sedang aktif saja.
+$("reportForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (activeTab === "operator") saveOperatorReport();
+  else saveMenuRecord(activeTab);
 });
 
 // ---------- Modal foto ----------

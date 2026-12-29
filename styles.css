@@ -225,3 +225,17 @@ input.missing{border-color:var(--red);background:#fef2f2;outline:3px solid #feca
 .foilSisaBox.negative{background:var(--cat-reject-soft);border-color:#f87171}
 .foilSisaBox.negative .foilSisaNum,.foilSisaBox.negative .hint{color:#991b1b}
 .kvFoil{background:#fdf4ff!important;border-color:#e879f9!important;color:#86198f}
+
+/* Riwayat dibedakan per menu */
+.historyFilters{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px;background:#f1f5f9;padding:5px;border-radius:999px}
+.historyFilterBtn{flex:1;border-color:transparent;background:transparent;min-height:44px;padding:9px 10px;white-space:nowrap}
+.historyFilterBtn.active{background:var(--navy2);color:#fff;border-color:var(--navy2)}
+.historyBadge{font-weight:900;border-radius:999px;padding:3px 10px;font-size:.82rem;border:1px solid}
+.historyBadge-settingan{background:#ffedd5;color:#9a3412;border-color:#fdba74}
+.historyBadge-operator{background:#dbeafe;color:#1e40af;border-color:#93c5fd}
+.historyBadge-cetakan{background:#fef3c7;color:#92400e;border-color:#f59e0b}
+.historyBadge-foil{background:#fae8ff;color:#86198f;border-color:#e879f9}
+.reportCard.history-settingan{border-left:7px solid var(--orange)}
+.reportCard.history-operator{border-left:7px solid #3b82f6}
+.reportCard.history-cetakan{border-left:7px solid #f59e0b}
+.reportCard.history-foil{border-left:7px solid #d946ef}

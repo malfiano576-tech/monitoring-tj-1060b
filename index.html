@@ -156,6 +156,12 @@
               </span>
             </label>
           </div>
+          <p id="settinganError" class="error" role="alert"></p>
+          <p id="settinganOk" class="ok" role="status"></p>
+          <div class="actions">
+            <button id="saveSettinganBtn" class="btn btn-primary btn-big" type="button">Simpan Settingan</button>
+            <button id="cancelSettinganEditBtn" class="btn btn-big hidden" type="button">Batal edit</button>
+          </div>
           <button class="btn btn-big" type="button" data-go="operator">Lanjut ke Operator →</button>
         </section>
 
@@ -239,6 +245,12 @@
           </label>
 
           <div id="statusBox" class="statusBox zero">MENU 0</div>
+          <p id="operatorError" class="error" role="alert"></p>
+          <p id="operatorOk" class="ok" role="status"></p>
+          <div class="actions">
+            <button id="saveOperatorBtn" class="btn btn-primary btn-big" type="button">Simpan Operator</button>
+            <button id="cancelOperatorEditBtn" class="btn btn-big hidden" type="button">Batal edit</button>
+          </div>
           <button class="btn btn-big" type="button" data-go="cetakan">Lanjut ke Cetakan →</button>
         </section>
 
@@ -271,6 +283,12 @@
           <label>Keterangan kondisi cetakan
             <textarea id="fMoldConditionNotes" rows="2" placeholder="Keterangan tambahan (boleh kosong)"></textarea>
           </label>
+          <p id="cetakanError" class="error" role="alert"></p>
+          <p id="cetakanOk" class="ok" role="status"></p>
+          <div class="actions">
+            <button id="saveCetakanBtn" class="btn btn-primary btn-big" type="button">Simpan Cetakan</button>
+            <button id="cancelCetakanEditBtn" class="btn btn-big hidden" type="button">Batal edit</button>
+          </div>
           <button class="btn btn-big" type="button" data-go="foil">Lanjut ke Foil →</button>
         </section>
 
@@ -313,14 +331,22 @@
           <p id="formError" class="error" role="alert"></p>
           <p id="formOk" class="ok" role="status"></p>
           <div class="actions">
-            <button id="saveBtn" class="btn btn-primary btn-big" type="submit">Simpan Laporan</button>
-            <button id="cancelEditBtn" class="btn btn-big hidden" type="button">Batal edit</button>
+            <button id="saveBtn" class="btn btn-primary btn-big" type="button">Simpan Foil</button>
+            <button id="cancelFoilEditBtn" class="btn btn-big hidden" type="button">Batal edit</button>
+            <button id="cancelEditBtn" class="btn btn-big hidden" type="button">Batal edit laporan operator</button>
           </div>
         </section>
       </form>
 
       <section class="card">
         <h2 id="listTitle">Riwayat Laporan TJ-1060B</h2>
+        <div class="historyFilters" role="group" aria-label="Filter riwayat">
+          <button type="button" class="btn historyFilterBtn active" data-history-filter="all">Semua</button>
+          <button type="button" class="btn historyFilterBtn" data-history-filter="settingan">Settingan</button>
+          <button type="button" class="btn historyFilterBtn" data-history-filter="operator">Operator</button>
+          <button type="button" class="btn historyFilterBtn" data-history-filter="cetakan">Cetakan</button>
+          <button type="button" class="btn historyFilterBtn" data-history-filter="foil">Foil</button>
+        </div>
         <label>Cari riwayat
           <input id="searchText" type="search" autocomplete="off" placeholder="Nama barang, operator, bahan, cetakan, atau kode foil">
         </label>

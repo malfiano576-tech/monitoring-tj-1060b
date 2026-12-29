@@ -3,7 +3,8 @@
 Aplikasi PWA terpisah untuk laporan mesin stamping foil panas **TJ-1060B**.
 Tema dan cara pakai sama dengan aplikasi Folder Glue, tetapi data laporan
 sepenuhnya terpisah: tabel `tj_reports`, `tj_reject_causes`,
-`tj_report_photos`, dan bucket foto privat `tj-report-photos`.
+`tj_report_photos`, `tj_menu_records` untuk riwayat
+Settingan/Cetakan/Foil, dan bucket foto privat `tj-report-photos`.
 Data Folder Glue tidak dimasukkan dan tidak disentuh.
 
 ## Menu
@@ -20,11 +21,18 @@ Menu atas: **Settingan | Operator | Cetakan | Foil**
 - **Cetakan** — nama cetakan, ukuran cetakan, jumlah cetakan, bahan
   cetakan, kondisi cetakan, keterangan kondisi.
 - **Foil** — ukuran foil, jumlah foil, warna foil, kode foil, foil datang,
-  foil terpakai, sisa foil otomatis, keterangan ukuran, tombol
-  **Simpan Laporan**.
-- **Riwayat Laporan TJ-1060B** di bawah, mulai kosong, dengan pencarian
-  sederhana (barang, operator, bahan, cetakan, kode foil), edit sesuai hak,
-  dan hapus hanya admin.
+  foil terpakai, sisa foil otomatis, keterangan ukuran.
+- **Tiap menu bisa simpan sendiri**: **Simpan Settingan**,
+  **Simpan Operator**, **Simpan Cetakan**, dan **Simpan Foil**.
+  Simpan Settingan/Cetakan/Foil hanya menyimpan data menu itu ke riwayat
+  sendiri, tidak mengosongkan isian menu lain, dan tidak membuat laporan
+  operator dobel. Simpan Operator tetap menyimpan laporan operator ke
+  `tj_reports` beserta rincian reject, foto, status, dan rumus yang sama.
+- **Riwayat Laporan TJ-1060B** di bawah, mulai kosong, dengan filter
+  **Semua | Settingan | Operator | Cetakan | Foil**. Setiap kartu diberi
+  label jenisnya dan hanya menampilkan data menu itu; riwayat operator lama
+  tampil sebagai **Operator**. Pencarian bekerja pada riwayat gabungan,
+  edit hanya pemilik/admin, dan hapus hanya admin.
 
 Rumus:
 
@@ -70,6 +78,8 @@ Semua file di root folder agar mudah diunggah lewat GitHub web:
 - `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
   `apple-touch-icon.png`
 - `migration-tj-1060b.sql` — dijalankan di project Supabase yang sudah ada
+- `migration-tj-menu-history.sql` — menambah riwayat per menu
+  (`tj_menu_records`), dijalankan setelah migration TJ pertama
 - `schema.sql` — hanya untuk instal baru dari nol
 - `README.md`
 
@@ -79,6 +89,10 @@ Semua file di root folder agar mudah diunggah lewat GitHub web:
    Glue → SQL Editor → jalankan seluruh isi `migration-tj-1060b.sql` satu
    kali. Migration ini idempoten dan hanya menambah objek `tj_` serta
    bucket `tj-report-photos`; tabel/data Folder Glue tidak diubah.
+   Setelah itu jalankan juga seluruh isi `migration-tj-menu-history.sql`
+   satu kali agar tombol Simpan Settingan/Cetakan/Foil dan filter riwayat
+   per menu aktif. Migration kedua ini hanya menambah tabel
+   `tj_menu_records` beserta RLS/policy-nya.
    Jangan menjalankan `schema.sql` di project yang sudah berjalan kecuali
    memang instal baru dari nol.
 2. **Auth redirect**: di Supabase Authentication → URL Configuration,

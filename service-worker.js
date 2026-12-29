@@ -1,7 +1,7 @@
 // Service worker hanya menyimpan "app shell" (tampilan aplikasi).
 // Data laporan, foto, token login, dan semua permintaan ke Supabase
 // TIDAK PERNAH disimpan di cache.
-const CACHE_NAME = "monitoring-tj-1060b-shell-v2";
+const CACHE_NAME = "monitoring-tj-1060b-shell-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
