@@ -346,9 +346,12 @@ function lockOperatorName() {
 }
 function applyProfileUi() {
   showOnly("appBox");
-  $("userName").textContent = profile.nama;
-  $("userRole").textContent = profile.role === "admin" ? "Admin" : "Operator";
-  $("userEmail").textContent = profile.email || currentUser.email || "";
+  const admin = profile.role === "admin";
+  $("userName").textContent = admin ? "Admin" : profile.nama;
+  $("userRole").textContent = admin ? "" : "Operator";
+  $("userRole").classList.toggle("hidden", admin);
+  $("userEmail").textContent = "";
+  $("userEmail").classList.add("hidden");
   $("adminPanel").classList.toggle("hidden", profile.role !== "admin");
   lockOperatorName();
   if (profile.role === "admin") refreshPushButton();
@@ -422,7 +425,7 @@ async function handleSessionInner(session) {
       profile.status === "rejected"
         ? "Akun Anda belum diaktifkan admin, jadi Anda belum bisa melihat data laporan atau foto. Hubungi admin bila ini keliru."
         : "Akun Anda sudah terdaftar, tetapi belum disetujui admin. Anda belum bisa melihat data laporan atau foto. Hubungi admin untuk meminta persetujuan, lalu ketuk Periksa lagi.",
-      `${profile.nama} • ${profile.email || currentUser.email || ""}` +
+      profile.nama +
         (profile.shift_default ? ` • Shift ${profile.shift_default}` : "")
     );
     return;
@@ -797,6 +800,15 @@ async function refreshPushButton() {
     }
   } catch (_) {}
 }
+async function invokePushFunction(body) {
+  const { data, error } = await supabaseClient.functions.invoke("notify-admin-update", { body });
+  if (error) {
+    let detail = "";
+    try { detail = (await error.context?.clone?.().json())?.error || ""; } catch (_) {}
+    throw new Error(detail || error.message || "Server notifikasi menolak permintaan.");
+  }
+  return data;
+}
 async function enablePushNotifications() {
   const btn = $("enablePushBtn");
   const msg = $("pushMsg");
@@ -809,10 +821,8 @@ async function enablePushNotifications() {
     if (permission !== "granted") {
       throw new Error("Izin notifikasi belum diberikan. Izinkan notifikasi untuk aplikasi ini, lalu coba lagi.");
     }
-    const { data, error } = await supabaseClient.functions.invoke("notify-admin-update", {
-      body: { action: "public_key" },
-    });
-    if (error || !data?.publicKey) throw new Error(error?.message || "Kunci notifikasi belum siap di server.");
+    const data = await invokePushFunction({ action: "public_key" });
+    if (!data?.publicKey) throw new Error("Kunci notifikasi belum siap di server.");
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
@@ -834,10 +844,7 @@ async function enablePushNotifications() {
         updated_at: new Date().toISOString(),
       }, { onConflict: "endpoint" });
     if (saveError) throw saveError;
-    const { data: test, error: testError } = await supabaseClient.functions.invoke("notify-admin-update", {
-      body: { action: "test" },
-    });
-    if (testError) throw testError;
+    const test = await invokePushFunction({ action: "test" });
     if (msg) msg.textContent = test?.sent
       ? "Notifikasi aktif. Tes notifikasi sudah dikirim ke HP ini."
       : "Langganan tersimpan, tetapi tes notifikasi belum terkirim. Coba ketuk tombol ini sekali lagi.";
