@@ -350,7 +350,7 @@ function applyProfileUi() {
   showOnly("appBox");
   const admin = profile.role === "admin";
   $("userName").textContent = admin ? "Admin" : profile.nama;
-  $("userRole").textContent = admin ? "" : profile.role === "teknisi" ? "Teknisi/Operator" : "Operator";
+  $("userRole").textContent = admin ? "" : profile.role === "teknisi" ? "Teknisi" : "Operator";
   $("userRole").classList.toggle("hidden", admin);
   $("userEmail").textContent = "";
   $("userEmail").classList.add("hidden");
@@ -927,7 +927,7 @@ function adminUserHtml(p) {
     .map((sh) => `<option value="${sh}" ${p.shift_default === sh ? "selected" : ""}>Shift ${sh}</option>`)
     .join("");
   const roleOptions = ["operator", "teknisi", "admin"]
-    .map((r) => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "admin" ? "Admin" : r === "teknisi" ? "Teknisi/Operator" : "Operator"}</option>`)
+    .map((r) => `<option value="${r}" ${p.role === r ? "selected" : ""}>${r === "admin" ? "Admin" : r === "teknisi" ? "Teknisi" : "Operator"}</option>`)
     .join("");
   let buttons = "";
   if (!isSelf && p.status === "pending") {
@@ -942,7 +942,7 @@ function adminUserHtml(p) {
   return `
   <div class="adminUser">
     <div><strong>${escapeHtml(p.nama)}</strong> ${statusBadge(p.status)}
-      <span class="badge">${p.role === "admin" ? "Admin" : p.role === "teknisi" ? "Teknisi/Operator" : "Operator"}</span>
+      <span class="badge">${p.role === "admin" ? "Admin" : p.role === "teknisi" ? "Teknisi" : "Operator"}</span>
       ${isSelf ? '<span class="badge">Anda</span>' : ""}</div>
     <div class="muted small">${escapeHtml(p.email || "-")} • Shift ${escapeHtml(p.shift_default || "-")} • Daftar ${fmtDateTime(p.created_at)}</div>
     ${isSelf ? '<p class="muted small">Akun admin Anda sendiri tidak bisa diubah dari panel ini.</p>' : `
@@ -982,7 +982,7 @@ function renderAdminPanel() {
       const p = allProfiles.find((x) => x.id === select.dataset.profileRole);
       const label = select.value === "admin"
         ? `Menjadikan ${p?.nama || ""} sebagai ADMIN? Admin bisa menghapus laporan dan foto.`
-        : `Mengubah ${p?.nama || ""} menjadi Teknisi/Operator TJ? Teknisi bisa mengisi dan membenerke/mengedit laporan TJ (termasuk laporan operator lain), tetapi tidak bisa menghapus laporan/foto dan tidak melihat Panel admin. Di Folder Glue peran ini tetap operator biasa?`;
+        : `Mengubah ${p?.nama || ""} menjadi Teknisi TJ? Teknisi bisa mengisi dan membenerke/mengedit laporan TJ (termasuk laporan operator lain), tetapi tidak bisa menghapus laporan/foto dan tidak melihat Panel admin. Di Folder Glue peran ini tetap operator biasa?`;
       if (!confirm(label)) {
         renderAdminPanel();
         return;
